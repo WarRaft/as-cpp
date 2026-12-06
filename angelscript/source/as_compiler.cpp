@@ -12089,12 +12089,23 @@ int asCCompiler::CompileExpressionValue(asCScriptNode *node, asCExprContext *ctx
 				str.Assign(&script->code[snode->tokenPos+1], snode->tokenLength-2);
 
 				asDWORD val = 0;
-				// as-cpp: four characters are JASS's rawcode ('hpea': its
-				// bytes, the first highest), an int.
-				if( str.GetLength() == 4 && str[0] != '\\' && str[1] != '\\' && str[2] != '\\' && str[3] != '\\' )
+				// as-cpp: one to eight characters (no escape, none past
+				// ASCII) are a rawcode as UjAPI has them ('hpea': its bytes,
+				// the first highest), JASS's up to four: an int, an int64
+				// past four.
+				bool rawcode = str.GetLength() >= 1 && str.GetLength() <= 8;
+				for( asUINT n = 0; rawcode && n < str.GetLength(); n++ )
+					if( str[n] == '\\' || (asBYTE)str[n] > 127 )
+						rawcode = false;
+				if( rawcode )
 				{
-					val = ((asDWORD)(asBYTE)str[0] << 24) | ((asDWORD)(asBYTE)str[1] << 16) | ((asDWORD)(asBYTE)str[2] << 8) | (asDWORD)(asBYTE)str[3];
-					ctx->type.SetConstantDW(asCDataType::CreatePrimitive(ttInt, true), val);
+					asQWORD q = 0;
+					for( asUINT n = 0; n < str.GetLength(); n++ )
+						q = (q << 8) | (asBYTE)str[n];
+					if( str.GetLength() <= 4 )
+						ctx->type.SetConstantDW(asCDataType::CreatePrimitive(ttInt, true), (asDWORD)q);
+					else
+						ctx->type.SetConstantQW(asCDataType::CreatePrimitive(ttInt64, true), q);
 				}
 				else
 				{

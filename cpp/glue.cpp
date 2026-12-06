@@ -11,6 +11,7 @@
 #include "scriptstdstring/scriptstdstring.h"
 
 #include <cstring>
+#include <mutex>
 #include <new>
 #include <string>
 #include <vector>
@@ -55,6 +56,10 @@ static void on_call(asIScriptGeneric *gen) {
 }
 
 asc_engine *asc_new(void *host, asc_call_fn call, asc_include_fn include) {
+    // Engines made and let go on any thread: AngelScript's thread manager
+    // made once, before any (asPrepareMultithread), kept.
+    static std::once_flag prepared;
+    std::call_once(prepared, [] { asPrepareMultithread(); });
     asIScriptEngine *engine = asCreateScriptEngine();
     if (!engine) return nullptr;
     asc_engine *e = new asc_engine();

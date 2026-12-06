@@ -25,9 +25,11 @@ calling convention, no assembly), so it's cross-compiled like the rest
     `Condition` and `Filter` `BoolexprFunc@` (`bool()`);
   - natives and globals in `Jass::` (a name declared again: the first
     file's), `print(const string &in)`;
-  - `'hpea'` JASS's rawcode, an `int` (our patch of AngelScript's
-    character literals, `as-cpp:` in `angelscript/source/as_compiler.cpp`:
-    four characters, the first highest), and multi-line strings.
+  - `'hpea'` a rawcode as UjAPI has them: JASS's, up to eight bytes
+    (one to four an `int`, five to eight an `int64`; the first byte
+    highest; our patch of AngelScript's character literals, `as-cpp:` in
+    `angelscript/source/as_compiler.cpp`; with an escape or a byte past
+    ASCII, AngelScript's own character), and multi-line strings.
 
   A native's id is its index in what's returned: the host's function for
   it (the game's native as is; UjAPI's a stub till it's done).
