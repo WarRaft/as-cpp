@@ -13,6 +13,10 @@ calling convention, no assembly), so it's cross-compiled like the rest
   functions and methods whose calls go to the host by an id, globals,
   funcdefs), a module built of sections, its `#include`s given by the
   host (`CScriptBuilder`), and what the compiler says.
+- **`as_cpp::syntax`**: a script built alone (the add-ons only) and which
+  of what's said is the parser's (`is_syntax`, `syntax_errors`): what
+  [as-rs](../as-rs) is held against (its `tests/against_angelscript.rs`).
+  `cargo run --example check -- file.as` prints it.
 - **`as_cpp::wc3::register`**: JASS files (common.j, UjAPI.j ...: their
   `type`, `native` and `globals` lines) registered as UjAPI has them:
   - every handle type a value type of its own (4 bytes: its id), converted

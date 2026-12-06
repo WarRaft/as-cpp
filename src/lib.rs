@@ -5,6 +5,7 @@
 
 pub mod ffi;
 pub mod jass;
+pub mod syntax;
 pub mod wc3;
 
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
