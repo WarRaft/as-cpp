@@ -71,3 +71,12 @@ fn includes_given_by_the_host() {
     assert_eq!(asked, ["AS\\\\a.as"]);
     assert!(m.iter().any(|m| m.section == "a.as" && m.row == 1 && m.text.contains("missing")), "{m:?}");
 }
+
+/// The types a script sees: the add-ons', JASS's, nil's, the funcdefs.
+#[test]
+fn types_seen() {
+    let t = wc3::types(&[("common.j", COMMON)]);
+    for name in ["string", "array", "dictionary", "handle", "unit", "filterfunc", "nil_t", "CallbackFunc", "BoolexprFunc"] {
+        assert!(t.iter().any(|n| n == name), "{name}: {t:?}");
+    }
+}

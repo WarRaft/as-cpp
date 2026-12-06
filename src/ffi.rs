@@ -36,6 +36,7 @@ unsafe extern "C" {
     pub fn asc_method(e: *mut Engine, ty: *const c_char, decl: *const c_char, id: c_int) -> c_int;
     pub fn asc_property(e: *mut Engine, decl: *const c_char, is_string: c_int) -> c_int;
     pub fn asc_build(e: *mut Engine, module: *const c_char, sections: *const Section, n: usize, defines: *const *const c_char, ndefines: usize) -> c_int;
+    pub fn asc_type_name(e: *mut Engine, n: usize) -> *const c_char;
     pub fn asc_message_count(e: *mut Engine) -> usize;
     pub fn asc_message_at(e: *mut Engine, i: usize, section: *mut *const c_char, row: *mut c_int, col: *mut c_int, ty: *mut c_int, text: *mut *const c_char);
     pub fn asc_clear_messages(e: *mut Engine);

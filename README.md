@@ -17,6 +17,10 @@ calling convention, no assembly), so it's cross-compiled like the rest
   of what's said is the parser's (`is_syntax`, `syntax_errors`): what
   [as-rs](../as-rs) is held against (its `tests/against_angelscript.rs`).
   `cargo run --example check -- file.as` prints it.
+- **`as_cpp::wc3::types`**: the types a script sees with JASS files
+  registered (the add-ons', JASS's, `nil_t`, the funcdefs), without
+  registering their natives: what as-rs is told (`Engine::type_names`
+  lists an engine's).
 - **`as_cpp::wc3::register`**: JASS files (common.j, UjAPI.j ...: their
   `type`, `native` and `globals` lines) registered as UjAPI has them:
   - every handle type a value type of its own (4 bytes: its id), converted

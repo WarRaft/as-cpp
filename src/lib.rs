@@ -92,6 +92,19 @@ impl Engine {
         Engine { raw, host }
     }
 
+    /// The names of the types registered: object types (`string`,
+    /// `array`, the host's), funcdefs, typedefs, enums.
+    pub fn type_names(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        loop {
+            let name = unsafe { ffi::asc_type_name(self.raw, out.len()) };
+            if name.is_null() {
+                return out;
+            }
+            out.push(unsafe { CStr::from_ptr(name) }.to_string_lossy().into_owned());
+        }
+    }
+
     /// AngelScript's version (`2.40.0 WIP`).
     pub fn version() -> String {
         unsafe { CStr::from_ptr(ffi::asc_version()) }.to_string_lossy().into_owned()

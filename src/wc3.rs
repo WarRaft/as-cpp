@@ -29,6 +29,23 @@ pub struct Registered {
     pub decl: String,
 }
 
+/// The types a script sees with the JASS files' (`register`'s `files`)
+/// registered, without registering their natives: AngelScript's add-ons'
+/// (`string`, `array`, `dictionary` ...), every JASS type, `nil`'s, the
+/// funcdefs of `code`. For a parser that asks whether a name is a type
+/// (as-rs's, as AngelScript's does).
+pub fn types(files: &[(&str, &str)]) -> Vec<String> {
+    let mut out = Engine::new().type_names();
+    out.push("handle".into());
+    for (_, text) in files {
+        out.extend(declarations(text).types.into_iter().map(|(t, _)| t));
+    }
+    out.extend([NIL, CALLBACK, CONDITION].map(String::from));
+    out.sort();
+    out.dedup();
+    out
+}
+
 /// A JASS type's AngelScript name.
 pub fn type_of(jass: &str) -> &str {
     match jass {

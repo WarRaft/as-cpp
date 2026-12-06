@@ -11,7 +11,8 @@
 use crate::{Engine, Kind, Message};
 
 /// The parser's messages (`as_texts.h`), by how they start ("Identifier
-/// '%s' is not a data type" is the compiler's too: left out).
+/// '%s' is not a data type" below: the compiler's says "... in global
+/// namespace" or "... in namespace").
 const PARSER: [&str; 21] = [
     "Auto is not allowed here",
     "Expected '",
@@ -39,7 +40,7 @@ const PARSER: [&str; 21] = [
 /// Whether `m` is AngelScript's parser's (a syntax error, or what it
 /// adds to one).
 pub fn is_syntax(m: &Message) -> bool {
-    PARSER.iter().any(|p| m.text.starts_with(p))
+    PARSER.iter().any(|p| m.text.starts_with(p)) || (m.text.starts_with("Identifier '") && m.text.ends_with("' is not a data type"))
 }
 
 /// `script` built alone (character literals off: `'a'` a string, as

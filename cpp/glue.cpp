@@ -163,6 +163,21 @@ int asc_build(asc_engine *e, const char *module, const asc_section *sections, si
     return b.BuildModule();
 }
 
+// The names of the types registered (object types, funcdefs, typedefs,
+// enums), each by its index (n past the last: null).
+const char *asc_type_name(asc_engine *e, size_t n) {
+    asIScriptEngine *g = e->engine;
+    size_t objects = g->GetObjectTypeCount(), funcdefs = g->GetFuncdefCount(), typedefs = g->GetTypedefCount(), enums = g->GetEnumCount();
+    if (n < objects) return g->GetObjectTypeByIndex((asUINT)n)->GetName();
+    n -= objects;
+    if (n < funcdefs) return g->GetFuncdefByIndex((asUINT)n)->GetName();
+    n -= funcdefs;
+    if (n < typedefs) return g->GetTypedefByIndex((asUINT)n)->GetName();
+    n -= typedefs;
+    if (n < enums) return g->GetEnumByIndex((asUINT)n)->GetName();
+    return nullptr;
+}
+
 size_t asc_message_count(asc_engine *e) { return e->messages.size(); }
 
 void asc_message_at(asc_engine *e, size_t i, const char **section, int *row, int *col, int *type, const char **text) {
