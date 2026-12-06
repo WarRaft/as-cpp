@@ -53,6 +53,18 @@ what. Checked against the map SSD: what's found here and isn't an error
 there is ours to change. `table` (UjAPI's `dictionary` of `uint64` keys),
 `std::` (`std::command`, `string::hash`) aren't registered.
 
+**An `int` where a handle goes** (`array<unit> X = {'hpea'}`,
+`SetFrameAbsolutePoint(f, 4, x, y)`: about 60 of SSD's errors) is an
+error for now: a handle becomes an `int` or `uint` without a word, not
+back. Whether UjAPI takes it is to be tested in the game. To take it:
+in `src/wc3.rs`'s `register`, where each handle type gets its
+conversions (`// int → handle: here`), give each type an implicit
+constructor of `int` (and `uint`): `asBEHAVE_CONSTRUCT` `void f(int)`,
+not `explicit` (AngelScript converts implicitly by a one-argument
+constructor), registered through a new `asc_behaviour` in
+`cpp/glue.cpp`; a value type's `opImplConv` can't do it (it converts
+from the type, and `int` has no methods).
+
 ## Licenses
 
 AngelScript: zlib (`angelscript/LICENSE.md`). The rest: CC0 (`LICENSE`).

@@ -114,6 +114,8 @@ pub fn register(e: &mut Engine, files: &[(&str, &str)]) -> (Vec<Registered>, Vec
         say!(e.method(t, "int opImplConv() const", -1));
         say!(e.method(t, "uint opImplConv() const", -1));
         say!(e.method(NIL, &format!("{t} opImplConv() const"), -1));
+        // int → handle: here, if UjAPI takes it (an error for now; see
+        // the README's "What's not known yet").
     }
     say!(e.global(&format!("const {NIL} nil"), false));
     say!(e.funcdef(&format!("void {CALLBACK}()")));
