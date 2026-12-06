@@ -1,0 +1,17 @@
+[package]
+name = "as-cpp"
+version = "0.1.0"
+edition = "2024"
+license = "CC0-1.0 AND Zlib"
+description = "AngelScript (the C++ library, built here) for Warcraft III: JASS natives in it as UjAPI has them, a script checked by its own compiler"
+build = "build.rs"
+
+[lib]
+name = "as_cpp"
+
+[[bin]]
+name = "as-check"
+path = "src/bin/as-check.rs"
+
+[build-dependencies]
+cc = "1"
