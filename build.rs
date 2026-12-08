@@ -14,7 +14,26 @@ fn main() {
         }
     }
     b.file("cpp/glue.cpp");
+    // MinGW's C++ runtime linked in, not its DLLs (libstdc++-6.dll,
+    // libwinpthread-1.dll): a clean Windows has none of them, and a
+    // program needing them doesn't start (0xC0000135).
+    let windows_gnu = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("gnu");
+    if windows_gnu {
+        b.cpp_link_stdlib(None);
+    }
+    let compiler = b.get_compiler();
     b.compile("angelscript");
+    if windows_gnu {
+        // Where the compiler has them.
+        for lib in ["libstdc++.a", "libwinpthread.a"] {
+            let out = std::process::Command::new(compiler.path()).arg(format!("-print-file-name={lib}")).output().expect("the C++ compiler runs");
+            let at = std::path::PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
+            if let Some(dir) = at.parent().filter(|d| !d.as_os_str().is_empty()) {
+                println!("cargo:rustc-link-search=native={}", dir.display());
+            }
+            println!("cargo:rustc-link-lib=static:+verbatim={lib}");
+        }
+    }
     println!("cargo:rerun-if-changed=angelscript");
     println!("cargo:rerun-if-changed=cpp");
 }
