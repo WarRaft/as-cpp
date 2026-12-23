@@ -1,9 +1,12 @@
-//! JASS in AngelScript as UjAPI has it: every handle type a value type of
-//! its own (its id), converted to its parents, to `int` and `uint`
-//! without a word; `nil` every handle type's nothing; natives and
-//! common.j's globals in `namespace Jass`, as they're declared (`real` a
-//! `float`, `code` a function's handle: `CallbackFunc@`, a filter's
-//! `BoolexprFunc@`); `print`.
+//! JASS in AngelScript as UjAPI has it (held against its AngelScriptParser's
+//! as.predefined: `as-check --predefined` writes ours alike): every handle
+//! type a value type of its own (its id), made of an `int` and converted
+//! to its parents and to `string` without a word, compared (`==`, `<`)
+//! with its parents and `nil`; `nil` (`niltype`) every handle type's
+//! nothing; natives and common.j's globals in `namespace Jass`, as they're
+//! declared (`real` a `float`, `code` a function's handle: `CallbackFunc@`,
+//! a filter's `BoolexprFunc@`); JASS's `integer`, `boolean`, `code` as
+//! typedefs; UjAPI's own functions (`print`, `FourCC`, `std::` ...).
 
 use crate::Engine;
 use crate::jass::{Declarations, Native, declarations};
@@ -13,7 +16,37 @@ use crate::jass::{Declarations, Native, declarations};
 pub const CALLBACK: &str = "CallbackFunc";
 pub const CONDITION: &str = "BoolexprFunc";
 /// `nil`'s type.
-pub const NIL: &str = "nil_t";
+pub const NIL: &str = "niltype";
+/// A coroutine's or thread's function (`createCoRoutine`, `createThread`).
+pub const COROUTINE: &str = "coroutine";
+/// JASS's names UjAPI gives as typedefs: name, type.
+pub const TYPEDEFS: [(&str, &str); 3] = [("integer", "int"), ("code", "uint"), ("boolean", "bool")];
+/// UjAPI's own functions, outside `Jass::` (stubs here: id -1).
+pub const FUNCTIONS: [&str; 7] = [
+    "void yield()",
+    "void createThread(coroutine@, dictionary@)",
+    "void createCoRoutine(coroutine@, dictionary@)",
+    "int FourCC(const string &in)",
+    "void print(const string &in)",
+    "int GetCallbackAddress(CallbackFunc@)",
+    "int GetBoolexprAddress(BoolexprFunc@)",
+];
+/// UjAPI's `std::` functions: namespace, declaration.
+pub const STD: [(&str, &str); 13] = [
+    ("std", "void sleep_ns(uint time)"),
+    ("std", "void sleep_us(uint time)"),
+    ("std", "void sleep_ms(uint time)"),
+    ("std", "void sleep(float time)"),
+    ("std", "void sleep(double time)"),
+    ("std", "void command(const string &in)"),
+    ("std", "void enable_string_caching(bool)"),
+    ("std::string", "int64 hash64(const string &in)"),
+    ("std::string", "int hash(const string &in)"),
+    ("std::chrono", "int64 get_ns()"),
+    ("std::chrono", "int64 get_us()"),
+    ("std::chrono", "int64 get_ms()"),
+    ("Jass", "void TriggerSleepAction(double)"),
+];
 
 /// AngelScript's engine properties (asEEngineProp).
 pub const USE_CHARACTER_LITERALS: i32 = 5;
@@ -40,7 +73,8 @@ pub fn types(files: &[(&str, &str)]) -> Vec<String> {
     for (_, text) in files {
         out.extend(declarations(text).types.into_iter().map(|(t, _)| t));
     }
-    out.extend([NIL, CALLBACK, CONDITION].map(String::from));
+    out.extend([NIL, CALLBACK, CONDITION, COROUTINE].map(String::from));
+    out.extend(TYPEDEFS.iter().map(|(n, _)| n.to_string()));
     out.sort();
     out.dedup();
     out
@@ -123,21 +157,47 @@ pub fn register(e: &mut Engine, files: &[(&str, &str)]) -> (Vec<Registered>, Vec
         }
         out
     };
+    // As UjAPI's: each type made of an int, a string, compared with
+    // itself, then each parent (converted to it, and the parent compared
+    // with it) and nil.
+    let compared = |e: &mut Engine, t: &str, with: &str| -> Vec<Result<(), String>> {
+        vec![e.method(t, &format!("bool opEquals(const {with} &in) const"), -1), e.method(t, &format!("int opCmp(const {with} &in) const"), -1)]
+    };
     for t in &types {
-        say!(e.method(t, &format!("bool opEquals(const {t} &in) const"), -1));
-        for a in ancestors(t) {
-            say!(e.method(t, &format!("{a} opImplConv() const"), -1));
+        say!(e.int_constructor(t));
+        say!(e.method(t, "string opImplConv() const", -1));
+        for r in compared(e, t, t) {
+            say!(r);
         }
-        say!(e.method(t, "int opImplConv() const", -1));
-        say!(e.method(t, "uint opImplConv() const", -1));
+        for a in ancestors(t).into_iter().chain(std::iter::once(NIL.to_string())) {
+            say!(e.method(t, &format!("{a} opImplConv() const"), -1));
+            for r in compared(e, t, &a) {
+                say!(r);
+            }
+            if a != NIL {
+                say!(e.method(&a, &format!("bool opEquals(const {t} &in) const"), -1));
+            }
+        }
+    }
+    say!(e.int_constructor(NIL));
+    say!(e.method(NIL, "string opImplConv() const", -1));
+    for r in compared(e, NIL, NIL) {
+        say!(r);
+    }
+    for t in &types {
+        say!(e.method(NIL, &format!("bool opEquals(const {t} &in) const"), -1));
         say!(e.method(NIL, &format!("{t} opImplConv() const"), -1));
-        // int → handle: here, if UjAPI takes it (an error for now; see
-        // the README's "What's not known yet").
     }
     say!(e.global(&format!("const {NIL} nil"), false));
+    for (name, ty) in TYPEDEFS {
+        say!(e.typedef(name, ty));
+    }
     say!(e.funcdef(&format!("void {CALLBACK}()")));
     say!(e.funcdef(&format!("bool {CONDITION}()")));
-    say!(e.function("void print(const string &in)", -1));
+    say!(e.funcdef(&format!("void {COROUTINE}(dictionary@)")));
+    for f in FUNCTIONS {
+        say!(e.function(f, -1));
+    }
     // Natives and globals: Jass::.
     say!(e.namespace("Jass"));
     let mut natives: Vec<Registered> = Vec::new();
@@ -169,6 +229,10 @@ pub fn register(e: &mut Engine, files: &[(&str, &str)]) -> (Vec<Registered>, Vec
                 problems.push(format!("{}:{}: {err}", files[file].0, g.line));
             }
         }
+    }
+    for (ns, f) in STD {
+        say!(e.namespace(ns));
+        say!(e.function(f, -1));
     }
     say!(e.namespace(""));
     (natives, problems)

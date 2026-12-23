@@ -4,19 +4,28 @@
 // #includes resolved by the host), and the compiler's messages.
 
 #include <angelscript.h>
+#include "datetime/datetime.h"
+#include "scriptany/scriptany.h"
 #include "scriptarray/scriptarray.h"
+#include "scripthandle/scripthandle.h"
+#include "weakref/weakref.h"
 #include "scriptbuilder/scriptbuilder.h"
 #include "scriptdictionary/scriptdictionary.h"
+#include "scripttable/scripttable.h"
 #include "scriptmath/scriptmath.h"
 #include "scriptstdstring/scriptstdstring.h"
 
 #include <cstring>
 #include <mutex>
 #include <new>
+#include <sstream>
 #include <string>
 #include <vector>
 
 extern "C" {
+
+int asc_ujapi_addons(asIScriptEngine *g);
+int asc_handle_from_int(asIScriptEngine *g, const char *type);
 
 // A function registered by the host called: its id, the call's arguments
 // and its return.
@@ -42,6 +51,8 @@ struct asc_engine {
     std::vector<void *> blocks;
     std::vector<std::string *> strings;
     std::string error;
+    // asc_predefined's text.
+    std::string predefined;
 };
 
 static void on_message(const asSMessageInfo *msg, void *param) {
@@ -69,11 +80,18 @@ asc_engine *asc_new(void *host, asc_call_fn call, asc_include_fn include) {
     e->include = include;
     engine->SetUserData(e, 1000);
     engine->SetMessageCallback(asFUNCTION(on_message), e, asCALL_CDECL);
+    // The add-ons UjAPI has, in its order (its as.predefined's).
     RegisterStdString(engine);
+    RegisterScriptAny(engine);
+    RegisterScriptDateTime(engine);
+    RegisterScriptHandle(engine);
+    RegisterScriptWeakRef(engine);
     RegisterScriptArray(engine, true);
     RegisterStdStringUtils(engine);
     RegisterScriptDictionary(engine);
+    RegisterScriptTable(engine);
     RegisterScriptMath(engine);
+    asc_ujapi_addons(engine);
     return e;
 }
 
@@ -96,6 +114,9 @@ int asc_namespace(asc_engine *e, const char *ns) { return e->engine->SetDefaultN
 int asc_value_type(asc_engine *e, const char *name, int size) {
     return e->engine->RegisterObjectType(name, size, asOBJ_VALUE | asOBJ_POD | asOBJ_APP_PRIMITIVE);
 }
+
+// A handle type's `T(int)` (see cpp/ujapi.cpp).
+int asc_int_constructor(asc_engine *e, const char *type) { return asc_handle_from_int(e->engine, type); }
 
 int asc_funcdef(asc_engine *e, const char *decl) { return e->engine->RegisterFuncdef(decl); }
 
@@ -176,6 +197,79 @@ const char *asc_type_name(asc_engine *e, size_t n) {
     n -= typedefs;
     if (n < enums) return g->GetEnumByIndex((asUINT)n)->GetName();
     return nullptr;
+}
+
+// What's registered, as the as.predefined file the AngelScript language
+// server reads (UjAPI's AngelScriptParser writes it alike: enums, classes
+// with their constructors, methods, properties and funcdefs, global
+// functions, global variables, typedefs; namespaces around each), so two
+// engines can be held side by side. Valid till it's asked again.
+const char *asc_predefined(asc_engine *e) {
+    asIScriptEngine *g = e->engine;
+    std::ostringstream s;
+    auto open = [&](const char *ns, const char *tail) {
+        if (ns && *ns) s << "namespace " << ns << " {" << tail;
+    };
+    auto close = [&](const char *ns, const char *tail) {
+        if (ns && *ns) s << tail;
+    };
+    for (asUINT i = 0; i < g->GetEnumCount(); i++) {
+        asITypeInfo *t = g->GetEnumByIndex(i);
+        if (!t) continue;
+        open(t->GetNamespace(), "\n");
+        s << "enum " << t->GetName() << " {\n";
+        for (asUINT j = 0; j < t->GetEnumValueCount(); j++) {
+            s << "\t" << t->GetEnumValueByIndex(j, nullptr) << (j + 1 < t->GetEnumValueCount() ? "," : "") << "\n";
+        }
+        s << "}\n";
+        close(t->GetNamespace(), "}\n");
+    }
+    for (asUINT i = 0; i < g->GetObjectTypeCount(); i++) {
+        asITypeInfo *t = g->GetObjectTypeByIndex(i);
+        if (!t) continue;
+        open(t->GetNamespace(), "\n");
+        s << "class " << t->GetName();
+        if (t->GetSubTypeCount() > 0) {
+            s << "<";
+            for (asUINT k = 0; k < t->GetSubTypeCount(); k++) s << (k ? ", " : "") << t->GetSubType(k)->GetName();
+            s << ">";
+        }
+        s << "{\n";
+        for (asUINT j = 0; j < t->GetBehaviourCount(); j++) {
+            asEBehaviours b;
+            asIScriptFunction *f = t->GetBehaviourByIndex(j, &b);
+            if (b == asBEHAVE_CONSTRUCT || b == asBEHAVE_DESTRUCT) s << "\t" << f->GetDeclaration(false, true, true) << ";\n";
+        }
+        for (asUINT j = 0; j < t->GetMethodCount(); j++) s << "\t" << t->GetMethodByIndex(j)->GetDeclaration(false, true, true) << ";\n";
+        for (asUINT j = 0; j < t->GetPropertyCount(); j++) s << "\t" << t->GetPropertyDeclaration(j, true) << ";\n";
+        for (asUINT j = 0; j < t->GetChildFuncdefCount(); j++) s << "\tfuncdef " << t->GetChildFuncdef(j)->GetFuncdefSignature()->GetDeclaration(false) << ";\n";
+        s << "}\n";
+        close(t->GetNamespace(), "}\n");
+    }
+    for (asUINT i = 0; i < g->GetGlobalFunctionCount(); i++) {
+        asIScriptFunction *f = g->GetGlobalFunctionByIndex(i);
+        if (!f) continue;
+        open(f->GetNamespace(), " ");
+        s << f->GetDeclaration(true, false, true) << ";";
+        close(f->GetNamespace(), " }");
+        s << "\n";
+    }
+    for (asUINT i = 0; i < g->GetGlobalPropertyCount(); i++) {
+        const char *name, *ns;
+        int type;
+        if (g->GetGlobalPropertyByIndex(i, &name, &ns, &type) < 0) continue;
+        open(ns, " ");
+        s << g->GetTypeDeclaration(type, true) << " " << name << ";";
+        close(ns, " }");
+        s << "\n";
+    }
+    for (asUINT i = 0; i < g->GetTypedefCount(); i++) {
+        asITypeInfo *t = g->GetTypedefByIndex(i);
+        if (!t) continue;
+        s << "typedef " << g->GetTypeDeclaration(t->GetUnderlyingTypeId()) << " " << t->GetName() << ";\n";
+    }
+    e->predefined = s.str();
+    return e->predefined.c_str();
 }
 
 size_t asc_message_count(asc_engine *e) { return e->messages.size(); }

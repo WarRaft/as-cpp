@@ -4,8 +4,8 @@
 
 fn main() {
     let mut b = cc::Build::new();
-    b.cpp(true).std("c++14").define("AS_MAX_PORTABILITY", None).include("angelscript/include").include("angelscript/add_on").warnings(false);
-    for dir in ["angelscript/source", "angelscript/add_on/scriptarray", "angelscript/add_on/scriptbuilder", "angelscript/add_on/scriptdictionary", "angelscript/add_on/scriptmath", "angelscript/add_on/scriptstdstring"] {
+    b.cpp(true).std("c++14").define("AS_MAX_PORTABILITY", None).include("angelscript/include").include("angelscript/add_on").include("cpp").warnings(false);
+    for dir in ["angelscript/source", "angelscript/add_on/datetime", "angelscript/add_on/scriptany", "angelscript/add_on/scriptarray", "angelscript/add_on/scriptbuilder", "angelscript/add_on/scriptdictionary", "angelscript/add_on/scriptgrid", "angelscript/add_on/scripthandle", "angelscript/add_on/scriptmath", "angelscript/add_on/scriptstdstring", "angelscript/add_on/weakref"] {
         for entry in std::fs::read_dir(dir).unwrap() {
             let p = entry.unwrap().path();
             if p.extension().is_some_and(|e| e == "cpp") {
@@ -14,6 +14,11 @@ fn main() {
         }
     }
     b.file("cpp/glue.cpp");
+    // UjAPI's `table`: the dictionary add-on with uint64 keys.
+    b.file("cpp/scripttable/scripttable.cpp");
+    // What UjAPI registers over the add-ons (ints in dictionary and table,
+    // grid, the math add-on's IEEE functions, a handle's T(int)).
+    b.file("cpp/ujapi.cpp");
     // MinGW's C++ runtime linked in, not its DLLs (libstdc++-6.dll,
     // libwinpthread-1.dll): a clean Windows has none of them, and a
     // program needing them doesn't start (0xC0000135).

@@ -11,16 +11,30 @@ natives=`; a worker process per map).
 ## At a glance
 
 - **Code:** `cpp/glue.cpp` (C interface: engine, registration by id,
-  module of sections, `#include` callback, messages, `asc_type_name`),
-  `src/ffi.rs`, `src/lib.rs` (`Engine`), `src/syntax.rs`, `src/wc3.rs`
+  module of sections, `#include` callback, messages, `asc_type_name`,
+  `asc_predefined`), `cpp/ujapi.cpp` (what UjAPI adds to the add-ons),
+  `cpp/scripttable/` (UjAPI's `table`: the dictionary add-on with `uint64`
+  keys), `src/ffi.rs`, `src/lib.rs` (`Engine`), `src/syntax.rs`, `src/wc3.rs`
   (`register`, `types`), `src/jass.rs` (reading JASS files), `src/bin/`
   (`as-check`).
 - **Build / test:** `cargo test` (`tests/wc3.rs`).
 - **Try:** `cargo run --example check -- file.as` (what the parser says);
   `as-check --jass common.j [--jass UjAPI.j] [--root dir] [-D word]
   war3map.as` — messages `file:row:col: error|warning|info: text`, exit 1
-  if it doesn't build; `#include "AS\\x.as"` is the root's file (the
-  script's folder by default, any case).
+  if it doesn't build; `#include "AS\\x.as"` is the file beside the one
+  it's in (`..` a folder up), else the root's (the script's folder by
+  default), any case. `as-check --jass common.j --predefined` prints
+  what's registered as an as.predefined file.
+- **Held against UjAPI:** its `Parser/AngelScriptParser.exe` (32-bit,
+  needs `msvcp140.dll`/`vcruntime140.dll` beside it: on the Windows VM
+  the x86 `Microsoft.VCLibs.140.00.UWPDesktop` package has them) with a
+  `settings.ini` of `[PARSER]` `GeneratePredefined = true`,
+  `ExitAfterParse = true` and `Scripts\common.j` beside it writes
+  `as.predefined`; a path given on stdin is checked (`RunMain = true`
+  runs `main`, `print` shows). Diff the two by class: today the same but
+  for the SDK's newer `any::retrieve ... const` and
+  `datetime::get_weekDay`. The examples (`Examples/war3map.as`, `acf.as`)
+  and the map SSD give the same messages in both.
 - **Related:** [as-rs](../as-rs) is checked against this
   (`tests/against_angelscript.rs`). Licenses: AngelScript zlib
   (`angelscript/LICENSE.md`), the rest CC0.
@@ -29,35 +43,52 @@ natives=`; a worker process per map).
 
 - **As UjAPI has it.** UjAPI's AngelScript (UnryzeC/WC3_AngelScript) is
   closed; its parser (`AngelScriptParser.exe`, `GeneratePredefined`) tells
-  what it registers. Checked against the map SSD: whatever is an error
-  here and not there is ours to change.
+  what it registers and what it says of a script. Whatever differs is
+  ours to change.
 - **AngelScript patched only where marked** (`as-cpp:` in
-  `angelscript/source/as_compiler.cpp`: rawcodes).
+  `angelscript/source/as_compiler.cpp`: rawcodes; a 32-bit unsigned
+  constant to a signed type without the sign warning, `int c =
+  0xFFFF00FF`, as UjAPI says nothing there).
+- Add-ons are the SDK's as they come (`../angelscript-master/sdk`), but
+  for what has no generic calling convention (`grid`, the math add-on's
+  `fpFromIEEE`/`closeTo`): registered in `cpp/ujapi.cpp`.
 - `asPrepareMultithread` is called once (`call_once`) before any engine:
   engines are made on any thread.
 
 ## Reference
 
-- **`Engine`:** add-ons (`string`, `array<T>`, `dictionary`, math); types,
-  global functions and methods (calls go to the host by id), globals,
-  funcdefs; a module of sections, `#include`s from the host
-  (`CScriptBuilder`); the compiler's messages; `type_names`.
+- **`Engine`:** add-ons as UjAPI has them (`string`, `any`, `datetime`,
+  `ref`, `weakref`, `array<T>`, `grid<T>`, `dictionary` and `table` each
+  taking `int` and `uint` too, math); types, global functions and methods
+  (calls go to the host by id), a value type's `T(int)`, globals,
+  funcdefs, typedefs; a module of sections, `#include`s from the host
+  (`CScriptBuilder`, `from` the including section); the compiler's
+  messages; `type_names`; `predefined`.
 - **`syntax`:** a script built alone (add-ons only); `is_syntax`,
   `syntax_errors`: which messages are the parser's.
 - **`wc3::types`:** the types a script sees with JASS files registered
-  (add-ons', JASS's, `nil_t`, funcdefs) without registering natives —
+  (add-ons', JASS's, `niltype`, funcdefs, typedefs) without registering natives —
   what as-rs is told.
 - **`wc3::register`:** JASS files' `type`, `native`, `globals` lines:
-  - each handle type a value type (4 bytes: its id), converted implicitly
-    to its parents (`unit` → `widget`, `agent`, `handle`) and to `int` and
-    `uint`, compared with `==`;
-  - `nil` (of `nil_t`) every handle type's nothing;
+  - each handle type a value type (4 bytes: its id), made of an `int`
+    without a word (`unit u = 5`, `SetFrameAbsolutePoint(f, 4, x, y)`),
+    converted implicitly to its parents (`unit` → `widget`, `agent`,
+    `handle`), to `string` and to `niltype`, compared (`==`, `<`) with
+    itself, its parents and `nil`; a parent compared with its children;
+    not an `int` (`int id = u` an error: `Jass::GetHandleId`);
+  - `nil` (of `niltype`, made of an `int`) every handle type's nothing;
+  - typedefs `integer` (`int`), `boolean` (`bool`), `code` (`uint`);
   - `integer` `int`, `real` `float`, `boolean` `bool`, a `string`
     parameter `const string &in`;
   - `code` is `CallbackFunc@` (`void()`); for `Condition` and `Filter`
     `BoolexprFunc@` (`bool()`);
   - natives and globals in `Jass::` (a name declared again: the first
-    file's); `print(const string &in)`;
+    file's), `Jass::TriggerSleepAction(double)` besides;
+  - UjAPI's own functions (stubs, id -1): `print`, `FourCC`, `yield`,
+    `createThread`/`createCoRoutine` (`funcdef void
+    coroutine(dictionary@)`), `GetCallbackAddress`, `GetBoolexprAddress`,
+    `std::sleep*`, `std::command`, `std::enable_string_caching`,
+    `std::string::hash`/`hash64`, `std::chrono::get_ns/us/ms`;
   - `'hpea'` rawcodes as JASS's, up to 8 bytes (1–4 an `int`, 5–8 an
     `int64`, first byte highest); with an escape or a byte past ASCII,
     AngelScript's own character; multi-line strings.
@@ -66,14 +97,5 @@ natives=`; a worker process per map).
 
 ## Not yet
 
-- `table` (UjAPI's `dictionary` with `uint64` keys) and `std::`
-  (`std::command`, `string::hash`) aren't registered.
-- **`int` where a handle goes** (`array<unit> X = {'hpea'}`,
-  `SetFrameAbsolutePoint(f, 4, x, y)`: ~60 of SSD's errors) is an error
-  for now: handle → `int`/`uint` is implicit, not back. Whether UjAPI
-  takes it is to be tested in the game. To take it: in `src/wc3.rs`
-  `register`, at `// int → handle: here`, give each handle type an
-  implicit constructor of `int` (and `uint`) — `asBEHAVE_CONSTRUCT` `void
-  f(int)`, not `explicit` — through a new `asc_behaviour` in
-  `cpp/glue.cpp`. A value type's `opImplConv` can't (it converts from the
-  type; `int` has no methods).
+- UjAPI's own functions are stubs (id -1: the host gives a default
+  result), as are a handle's `string` conversion and comparisons.

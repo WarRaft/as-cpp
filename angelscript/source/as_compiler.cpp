@@ -9390,12 +9390,10 @@ void asCCompiler::ImplicitConversionConstant(asCExprContext *from, const asCData
 			}
 			else if( from->type.dataType.IsUnsignedType() && from->type.dataType.GetSizeInMemoryDWords() == 1 )
 			{
-				// Verify that it is possible to convert to signed without getting negative
-				if( from->type.dataType.GetSizeInMemoryBytes() == 4 &&
-					int(from->type.GetConstantDW()) < 0 &&
-					convType != asIC_EXPLICIT_VAL_CAST &&
-					node != 0 )
-					Warning(TXT_CHANGE_SIGN, node);
+				// as-cpp: a 32-bit unsigned constant (0xFFFF00FF, a colour)
+				// becomes a signed one without a warning, as UjAPI's
+				// AngelScript has it (its AngelScriptParser says nothing;
+				// a 64-bit one, or a variable, still warns).
 
 				// Convert to 32bit
 				if(targetDt.GetSizeInMemoryBytes() == 1)

@@ -37,8 +37,12 @@ struct Host {
     /// return is zeros).
     call: Option<Box<dyn FnMut(i32, *mut ffi::Generic) + Send>>,
     include: Option<*mut Include<'static>>,
-    /// The last include's name and text, alive till the next.
-    last: (CString, Vec<u8>),
+    /// The included sections' names, alive till the build ends (the
+    /// script builder keeps a section's name to give as `from` to each of
+    /// its includes, after the first is read), and the last one's text
+    /// (alive till the next: the builder copies it).
+    names: Vec<CString>,
+    last: Vec<u8>,
 }
 
 unsafe extern "C" fn on_call(host: *mut c_void, id: c_int, call: *mut ffi::Generic) {
@@ -55,11 +59,12 @@ unsafe extern "C" fn on_include(host: *mut c_void, include: *const c_char, from:
     let (inc, fr) = unsafe { (CStr::from_ptr(include).to_string_lossy(), CStr::from_ptr(from).to_string_lossy()) };
     match unsafe { (*f)(&inc, &fr) } {
         Some((n, t)) => {
-            h.last = (CString::new(n).unwrap_or_default(), t);
+            h.names.push(CString::new(n).unwrap_or_default());
+            h.last = t;
             unsafe {
-                *name = h.last.0.as_ptr();
-                *text = h.last.1.as_ptr() as *const c_char;
-                *len = h.last.1.len();
+                *name = h.names.last().map_or(std::ptr::null(), |n| n.as_ptr());
+                *text = h.last.as_ptr() as *const c_char;
+                *len = h.last.len();
             }
             0
         }
@@ -86,7 +91,7 @@ impl Default for Engine {
 
 impl Engine {
     pub fn new() -> Engine {
-        let mut host = Box::new(Host { call: None, include: None, last: (CString::default(), Vec::new()) });
+        let mut host = Box::new(Host { call: None, include: None, names: Vec::new(), last: Vec::new() });
         let raw = unsafe { ffi::asc_new(&mut *host as *mut Host as *mut c_void, on_call, on_include) };
         assert!(!raw.is_null(), "AngelScript's engine not made");
         Engine { raw, host }
@@ -103,6 +108,13 @@ impl Engine {
             }
             out.push(unsafe { CStr::from_ptr(name) }.to_string_lossy().into_owned());
         }
+    }
+
+    /// What's registered, as the as.predefined file AngelScript's language
+    /// server reads (and UjAPI's AngelScriptParser writes with
+    /// `GeneratePredefined = true`): two engines held side by side.
+    pub fn predefined(&self) -> String {
+        unsafe { CStr::from_ptr(ffi::asc_predefined(self.raw)) }.to_string_lossy().into_owned()
     }
 
     /// AngelScript's version (`2.40.0 WIP`).
@@ -145,6 +157,13 @@ impl Engine {
     pub fn value_type(&mut self, name: &str, size: i32) -> Result<(), String> {
         let r = unsafe { ffi::asc_value_type(self.raw, c(name).as_ptr(), size) };
         self.result(r, &format!("type {name}")).map(|_| ())
+    }
+
+    /// A value type's `T(int)`, not explicit: an `int` where it goes (a
+    /// handle's id, as UjAPI has it).
+    pub fn int_constructor(&mut self, ty: &str) -> Result<(), String> {
+        let r = unsafe { ffi::asc_int_constructor(self.raw, c(ty).as_ptr()) };
+        self.result(r, &format!("{ty}(int)")).map(|_| ())
     }
 
     pub fn funcdef(&mut self, decl: &str) -> Result<(), String> {
@@ -202,6 +221,7 @@ impl Engine {
         self.host.include = None;
         let messages = self.messages();
         unsafe { ffi::asc_clear_messages(self.raw) };
+        self.host.names.clear();
         (r >= 0, messages)
     }
 }

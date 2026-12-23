@@ -36,9 +36,10 @@ void G() { }
 void main() {
     unit u = nil;
     widget w = u;
-    int id = u;
-    uint uid = u;
-    bool same = u == nil;
+    unit v = 5;
+    string s = u;
+    bool same = u == nil && w == u && u != v;
+    bool less = u < v;
     float x = Jass::GetUnitX(u);
     Jass::SetUnitName(u, \"a\" + Jass::I2S(Jass::bj_X));
     filterfunc f = Jass::Filter(@F);
@@ -48,6 +49,52 @@ void main() {
 }",
     );
     assert!(m.is_empty(), "{m:?}");
+}
+
+/// As UjAPI's AngelScriptParser says (held on the Windows VM): a handle
+/// isn't an `int` (an `int` is a handle); a table or dictionary takes a
+/// handle and an `int` alike; `std::`, `FourCC`, coroutines, `grid`;
+/// JASS's typedefs.
+#[test]
+fn as_ujapi_has_it() {
+    let m = built("void main() { unit u = nil; int id = u; }");
+    assert!(m.iter().any(|m| m.kind == Kind::Error && m.text.contains("'unit' to 'int'")), "{m:?}");
+    let m = built(
+        "void T(dictionary@ a) { }
+table t = { };
+void main() {
+    unit u = nil;
+    t[0] = u;
+    t.set(0, u);
+    t[1] = 5;
+    t.set(1, 5);
+    int i = int(t[1]);
+    unit back = unit(t[0]);
+    dictionary d = { };
+    d[\"a\"] = u;
+    uint seven = 7;
+    d.set(\"b\", seven);
+    array<uint64> keys = t.getKeys();
+    int64 h = std::string::hash64(\"x\") + std::chrono::get_ms();
+    std::sleep(0.5f);
+    integer n = FourCC(\"hpea\");
+    boolean b = true;
+    createThread(T, dictionary = { {\"first\", 1} });
+    grid<int> g(2, 2);
+    Jass::TimerStart(nil, 1.0f, false, function() { yield(); });
+}",
+    );
+    assert!(m.is_empty(), "{m:?}");
+}
+
+/// A 32-bit unsigned constant (a colour) becomes an `int` without a
+/// warning, as UjAPI has it; a 64-bit one still warns.
+#[test]
+fn a_colour_is_an_int() {
+    let m = built("void main() { int c = 0xFFFF00FF; }");
+    assert!(m.is_empty(), "{m:?}");
+    let m = built("void main() { int64 c = 0xFFFFFFFFFFFFFFFF; }");
+    assert!(m.iter().any(|m| m.kind == Kind::Warning && m.text.contains("changed sign")), "{m:?}");
 }
 
 #[test]
@@ -76,7 +123,7 @@ fn includes_given_by_the_host() {
 #[test]
 fn types_seen() {
     let t = wc3::types(&[("common.j", COMMON)]);
-    for name in ["string", "array", "dictionary", "handle", "unit", "filterfunc", "nil_t", "CallbackFunc", "BoolexprFunc"] {
+    for name in ["string", "array", "dictionary", "table", "tableValue", "grid", "any", "handle", "unit", "filterfunc", "niltype", "CallbackFunc", "BoolexprFunc", "coroutine", "integer"] {
         assert!(t.iter().any(|n| n == name), "{name}: {t:?}");
     }
 }
