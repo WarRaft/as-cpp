@@ -2413,6 +2413,7 @@ bool asCParser::IsOperator(int tokenType)
 		tokenType == ttBitShiftLeft ||
 		tokenType == ttBitShiftRight ||
 		tokenType == ttBitShiftRightArith ||
+		tokenType == ttBitShiftLeftL ||
 		tokenType == ttIs ||
 		tokenType == ttNotIs )
 		return true;
@@ -2434,7 +2435,8 @@ bool asCParser::IsAssignOperator(int tokenType)
 		tokenType == ttXorAssign ||
 		tokenType == ttShiftLeftAssign ||
 		tokenType == ttShiftRightLAssign ||
-		tokenType == ttShiftRightAAssign )
+		tokenType == ttShiftRightAAssign ||
+		tokenType == ttShiftLeftLAssign )
 		return true;
 
 	return false;

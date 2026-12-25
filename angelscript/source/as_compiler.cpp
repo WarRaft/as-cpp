@@ -14439,6 +14439,7 @@ int asCCompiler::ProcessPropertyGetSetAccessor(asCExprContext *ctx, asCExprConte
 	case ttShiftLeftAssign:   op = ttBitShiftLeft; break;
 	case ttShiftRightAAssign: op = ttBitShiftRightArith; break;
 	case ttShiftRightLAssign: op = ttBitShiftRight; break;
+	case ttShiftLeftLAssign:  op = ttBitShiftLeftL; break;
 
 	default: op = ttUnrecognizedToken; break;
 	}
@@ -15195,7 +15196,8 @@ int asCCompiler::GetPrecedence(asCScriptNode *op)
 
 	if( tokenType == ttBitShiftLeft ||
 		tokenType == ttBitShiftRight ||
-		tokenType == ttBitShiftRightArith )
+		tokenType == ttBitShiftRightArith ||
+		tokenType == ttBitShiftLeftL )
 		return -3;
 
 	if( tokenType == ttAmp )
@@ -15522,6 +15524,7 @@ bool asCCompiler::CompileOverloadedDualOperator(asCScriptNode *node, asCExprCont
 	case ttBitShiftLeft:       op = "opShl";  op_r = "opShl_r";  break;
 	case ttBitShiftRight:      op = "opShr";  op_r = "opShr_r";  break;
 	case ttBitShiftRightArith: op = "opUShr"; op_r = "opUShr_r"; break;
+	case ttBitShiftLeftL:      op = "opUShl"; op_r = "opUShl_r"; break; // as-cpp: UjAPI's
 	}
 
 	// TODO: Might be interesting to support a concatenation operator, e.g. ~
@@ -15996,7 +15999,8 @@ int asCCompiler::CompileOperator(asCScriptNode *node, asCExprContext *lctx, asCE
 			op == ttBitXor             || op == ttXorAssign         ||
 			op == ttBitShiftLeft       || op == ttShiftLeftAssign   ||
 			op == ttBitShiftRight      || op == ttShiftRightLAssign ||
-			op == ttBitShiftRightArith || op == ttShiftRightAAssign )
+			op == ttBitShiftRightArith || op == ttShiftRightAAssign ||
+			op == ttBitShiftLeftL      || op == ttShiftLeftLAssign )
 		{
 			CompileBitwiseOperator(node, lctx, rctx, ctx, op);
 			return 0;
@@ -16880,7 +16884,8 @@ void asCCompiler::CompileBitwiseOperator(asCScriptNode *node, asCExprContext *lc
 	}
 	else if( op == ttBitShiftLeft       || op == ttShiftLeftAssign   ||
 		     op == ttBitShiftRight      || op == ttShiftRightLAssign ||
-			 op == ttBitShiftRightArith || op == ttShiftRightAAssign )
+			 op == ttBitShiftRightArith || op == ttShiftRightAAssign ||
+			 op == ttBitShiftLeftL      || op == ttShiftLeftLAssign )
 	{
 		// Don't permit object to primitive conversion, since we don't know which integer type is the correct one
 		// Also do not permit float/double to be implicitly converted to integer in this case
@@ -16954,7 +16959,7 @@ void asCCompiler::CompileBitwiseOperator(asCScriptNode *node, asCExprContext *lc
 			ReleaseTemporaryVariable(lctx->type, &lctx->bc);
 			ReleaseTemporaryVariable(rctx->type, &rctx->bc);
 
-			if( op == ttShiftLeftAssign || op == ttShiftRightLAssign || op == ttShiftRightAAssign )
+			if( op == ttShiftLeftAssign || op == ttShiftRightLAssign || op == ttShiftRightAAssign || op == ttShiftLeftLAssign )
 			{
 				// Compound assignments execute the right hand value first
 				MergeExprBytecode(ctx, rctx);
@@ -16967,24 +16972,25 @@ void asCCompiler::CompileBitwiseOperator(asCScriptNode *node, asCExprContext *lc
 			}
 			ProcessDeferredParams(ctx);
 
+			// as-cpp: as UjAPI has it, >> keeps the sign bit (an unsigned's too), >>> fills with zeros (the SDK's are the other way about); <<< is <<
 			asEBCInstr instruction = asBC_BSLL;
 			if( lctx->type.dataType.GetSizeInMemoryDWords() == 1 )
 			{
-				if( op == ttBitShiftLeft || op == ttShiftLeftAssign )
+				if( op == ttBitShiftLeft || op == ttShiftLeftAssign || op == ttBitShiftLeftL || op == ttShiftLeftLAssign )
 					instruction = asBC_BSLL;
 				else if( op == ttBitShiftRight || op == ttShiftRightLAssign )
-					instruction = asBC_BSRL;
-				else if( op == ttBitShiftRightArith || op == ttShiftRightAAssign )
 					instruction = asBC_BSRA;
+				else if( op == ttBitShiftRightArith || op == ttShiftRightAAssign )
+					instruction = asBC_BSRL;
 			}
 			else
 			{
-				if( op == ttBitShiftLeft || op == ttShiftLeftAssign )
+				if( op == ttBitShiftLeft || op == ttShiftLeftAssign || op == ttBitShiftLeftL || op == ttShiftLeftLAssign )
 					instruction = asBC_BSLL64;
 				else if( op == ttBitShiftRight || op == ttShiftRightLAssign )
-					instruction = asBC_BSRL64;
-				else if( op == ttBitShiftRightArith || op == ttShiftRightAAssign )
 					instruction = asBC_BSRA64;
+				else if( op == ttBitShiftRightArith || op == ttShiftRightAAssign )
+					instruction = asBC_BSRL64;
 			}
 
 			// Do the operation
@@ -17001,24 +17007,24 @@ void asCCompiler::CompileBitwiseOperator(asCScriptNode *node, asCExprContext *lc
 			if( lctx->type.dataType.GetSizeInMemoryDWords() == 1 )
 			{
 				asDWORD v = 0;
-				if( op == ttBitShiftLeft )
+				if( op == ttBitShiftLeft || op == ttBitShiftLeftL )
 					v = lctx->type.GetConstantDW() << rctx->type.GetConstantDW();
 				else if( op == ttBitShiftRight )
-					v = lctx->type.GetConstantDW() >> rctx->type.GetConstantDW();
-				else if( op == ttBitShiftRightArith )
 					v = int(lctx->type.GetConstantDW()) >> rctx->type.GetConstantDW();
+				else if( op == ttBitShiftRightArith )
+					v = lctx->type.GetConstantDW() >> rctx->type.GetConstantDW();
 
 				ctx->type.SetConstantDW(lctx->type.dataType, v);
 			}
 			else
 			{
 				asQWORD v = 0;
-				if( op == ttBitShiftLeft )
+				if( op == ttBitShiftLeft || op == ttBitShiftLeftL )
 					v = lctx->type.GetConstantQW() << rctx->type.GetConstantDW();
 				else if( op == ttBitShiftRight )
-					v = lctx->type.GetConstantQW() >> rctx->type.GetConstantDW();
-				else if( op == ttBitShiftRightArith )
 					v = asINT64(lctx->type.GetConstantQW()) >> rctx->type.GetConstantDW();
+				else if( op == ttBitShiftRightArith )
+					v = lctx->type.GetConstantQW() >> rctx->type.GetConstantDW();
 
 				ctx->type.SetConstantQW(lctx->type.dataType, v);
 			}

@@ -88,6 +88,7 @@ enum eTokenType
 	ttShiftLeftAssign,     // <<=
 	ttShiftRightLAssign,   // >>=
 	ttShiftRightAAssign,   // >>>=
+	ttShiftLeftLAssign,    // <<<=   // as-cpp: UjAPI's
 
 	ttInc,                 // ++
 	ttDec,                 // --
@@ -113,8 +114,10 @@ enum eTokenType
 	ttBitNot,              // ~
 	ttBitXor,              // ^
 	ttBitShiftLeft,        // <<
-	ttBitShiftRight,       // >>     // TODO: In Java this is the arithmetical shift
-	ttBitShiftRightArith,  // >>>    // TODO: In Java this is the logical shift
+	// as-cpp: as UjAPI has it, >> is the arithmetic shift, >>> the logical one (the names are the SDK's, the other way about)
+	ttBitShiftRight,       // >>
+	ttBitShiftRightArith,  // >>>
+	ttBitShiftLeftL,       // <<<    // as-cpp: UjAPI's
 
 	// Compare operators
 	ttEqual,               // ==
@@ -224,6 +227,8 @@ sTokenWord const tokenWords[] =
 	asTokenDef("<="        , ttLessThanOrEqual),
 	asTokenDef("<<"        , ttBitShiftLeft),
 	asTokenDef("<<="       , ttShiftLeftAssign),
+	asTokenDef("<<<"       , ttBitShiftLeftL),
+	asTokenDef("<<<="      , ttShiftLeftLAssign),
 	asTokenDef(">"         , ttGreaterThan),
 	asTokenDef(">="        , ttGreaterThanOrEqual),
 	asTokenDef(">>"        , ttBitShiftRight),

@@ -87,6 +87,53 @@ void main() {
     assert!(m.is_empty(), "{m:?}");
 }
 
+/// Shifts as AngelScriptParser has them (held on the Windows VM): `>>`
+/// keeps the sign bit, an unsigned's too, `>>>` fills with zeros, `<<<` is
+/// `<<`, overloaded by `opUShl`. A wrong one divides by zero as the
+/// globals are made, which the build says.
+#[test]
+fn shifts() {
+    let of = |checks: &[&str]| {
+        let all: String = checks.iter().map(|c| format!("    if (!({c})) bad++;\n")).collect();
+        built(&format!(
+            "class O {{ int opShr(int i) {{ return 1; }} int opUShr(int i) {{ return 2; }} int opShl(int i) {{ return 3; }} int opUShl(int i) {{ return 4; }} int opUShl_r(int i) {{ return 5; }} }}
+int run() {{
+    int bad = 0, s = 2, a = -16, b = -16, c = -16, d = 3;
+    uint u = 0xF0000000;
+    int64 l = -16;
+    uint64 ul = 0xF000000000000000;
+    int8 n = -16;
+    b >>= 2; c >>>= 2; d <<<= 2;
+    O o;
+{all}    return bad;
+}}
+int zero = 0;
+int bad = run();
+int stop = bad == 0 ? 0 : 1 / zero;
+void main() {{ }}"
+        ))
+    };
+    let m = of(&[
+        "(a >> s) == -4", "(a >>> s) == 1073741820", "(a << s) == -64", "(a <<< s) == -64",
+        "(u >> s) == 0xFC000000", "(u >>> s) == 0x3C000000", "(u <<< s) == 0xC0000000",
+        "(l >> s) == -4", "(l >>> s) == 4611686018427387900", "(l <<< s) == -64",
+        "(ul >> s) == 0xFC00000000000000", "(ul >>> s) == 0x3C00000000000000",
+        "(n >> s) == -4", "(n >>> s) == 1073741820",
+        "b == -4", "c == 1073741820", "d == 12",
+        // Constants, folded by the compiler.
+        "(-16 >> 2) == -4", "(-16 >>> 2) == 1073741820", "(-16 <<< 2) == -64",
+        "(uint(0xF0000000) >> 2) == 0xFC000000", "(int64(-16) >> 2) == -4", "(int64(-16) >>> 2) == 4611686018427387900",
+        // UjAPI folds this one to the right (0): its bug, not taken.
+        "(int64(3) <<< 2) == 12",
+        "(1 + 1 <<< 2) == 8", "(256 >> 2 <<< 1) == 128",
+        "(o >> 1) == 1", "(o >>> 1) == 2", "(o << 1) == 3", "(o <<< 1) == 4", "(1 <<< o) == 5",
+    ]);
+    assert!(m.is_empty(), "{m:?}");
+    // The check itself sees a wrong one.
+    assert!(!of(&["(a >> s) == 1073741820"]).is_empty());
+    assert!(built("void main() { float f = 8.0f; int i = f <<< 1; }").iter().any(|m| m.text.contains("Illegal operation on 'float'")));
+}
+
 /// A 32-bit unsigned constant (a colour) becomes an `int` without a
 /// warning, as UjAPI has it; a 64-bit one still warns.
 #[test]

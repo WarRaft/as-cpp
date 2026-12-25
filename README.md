@@ -46,9 +46,13 @@ natives=`; a worker process per map).
   what it registers and what it says of a script. Whatever differs is
   ours to change.
 - **AngelScript patched only where marked** (`as-cpp:` in
-  `angelscript/source/as_compiler.cpp`: rawcodes; a 32-bit unsigned
+  `angelscript/source`: rawcodes; a 32-bit unsigned
   constant to a signed type without the sign warning, `int c =
-  0xFFFF00FF`, as UjAPI says nothing there).
+  0xFFFF00FF`, as UjAPI says nothing there; shifts: `>>` keeps the sign
+  bit, an unsigned's too, `>>>` fills with zeros, the SDK's the other way
+  about; `<<<`, `<<<=` are `<<`, `<<=`, overloaded by `opUShl`,
+  `opUShl_r`, `<<<=` by nothing). Not taken: UjAPI's bug folding a 64-bit
+  constant's `<<<` (`int64(3) <<< 2` is 0 there, 12 in a variable).
 - Add-ons are the SDK's as they come (`../angelscript-master/sdk`), but
   for what has no generic calling convention (`grid`, the math add-on's
   `fpFromIEEE`/`closeTo`): registered in `cpp/ujapi.cpp`.
