@@ -221,8 +221,9 @@ pub fn register(e: &mut Engine, files: &[(&str, &str)]) -> (Vec<Registered>, Vec
             globals.push(g.name.clone());
             let ty = type_of(&g.ty);
             let decl = if g.array { format!("array<{ty}> {}", g.name) } else { format!("{}{ty} {}", if g.constant { "const " } else { "" }, g.name) };
+            // An array isn't registered (common.ai has some): code naming
+            // one is told so by the compiler, at its own line.
             if g.array {
-                problems.push(format!("{}:{}: {decl}: an array global isn't registered", files[file].0, g.line));
                 continue;
             }
             if let Err(err) = e.global(&decl, ty == "string") {
