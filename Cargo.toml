@@ -13,5 +13,9 @@ name = "as_cpp"
 name = "as-check"
 path = "src/bin/as-check.rs"
 
+[dependencies]
+# sin, pow ...: the same to the bit on every system (src/math.rs).
+libm = "0.2"
+
 [build-dependencies]
 cc = "1"

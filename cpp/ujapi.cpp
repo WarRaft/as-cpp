@@ -72,7 +72,8 @@ static void fp_to_ieee(asIScriptGeneric *gen) {
     float f = gen->GetArgFloat(0);
     asUINT raw;
     std::memcpy(&raw, &f, 4);
-    gen->SetReturnDWord(raw);
+    // (What isn't a number has other bits on x86 than on ARM: one here.)
+    gen->SetReturnDWord(f != f ? 0xFFC00000u : raw);
 }
 static void fp_from_ieee64(asIScriptGeneric *gen) {
     asQWORD raw = gen->GetArgQWord(0);
@@ -84,7 +85,7 @@ static void fp_to_ieee64(asIScriptGeneric *gen) {
     double d = gen->GetArgDouble(0);
     asQWORD raw;
     std::memcpy(&raw, &d, 8);
-    gen->SetReturnQWord(raw);
+    gen->SetReturnQWord(d != d ? 0xFFF8000000000000ull : raw);
 }
 // The add-on's closeTo: a relative difference within epsilon.
 static void close_to(asIScriptGeneric *gen) {
@@ -269,6 +270,7 @@ static int register_grid(asIScriptEngine *g) {
     return 0;
 }
 
+static void handle_none(asIScriptGeneric *gen) { *(asUINT *)gen->GetObject() = 0; }
 static void handle_from_int(asIScriptGeneric *gen) { *(asUINT *)gen->GetObject() = gen->GetArgDWord(0); }
 
 extern "C" {
@@ -287,8 +289,11 @@ int asc_ujapi_addons(asIScriptEngine *g) {
     return g->RegisterGlobalFunction("bool closeTo(double, double, double = 0.0000000001)", asFUNCTION(close_to64), asCALL_GENERIC);
 }
 
-// A handle type's `T(int)`: an int where a handle goes (its id).
+// A handle type's `T(int)`: an int where a handle goes (its id). And `T()`,
+// which UjAPI hasn't: `unit u;` is nil, not what the memory had.
 int asc_handle_from_int(asIScriptEngine *g, const char *type) {
+    int r = g->RegisterObjectBehaviour(type, asBEHAVE_CONSTRUCT, "void f()", asFUNCTION(handle_none), asCALL_GENERIC);
+    if (r < 0) return r;
     return g->RegisterObjectBehaviour(type, asBEHAVE_CONSTRUCT, "void f(int)", asFUNCTION(handle_from_int), asCALL_GENERIC);
 }
 

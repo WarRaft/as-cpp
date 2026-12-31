@@ -25,7 +25,7 @@ END_AS_NAMESPACE
 // is generally more performatic for lookups than the std::map which is a
 // binary tree.
 // TODO: memory: The map allocator should use the asAllocMem and asFreeMem
-#if AS_CAN_USE_CPP11
+#if 0 // as-cpp: in the keys' order, the same everywhere
 #include <unordered_map>
 typedef std::unordered_map<dictKey_t, AS_NAMESPACE_QUALIFIER CScriptDictValue> dictMap_t;
 #else

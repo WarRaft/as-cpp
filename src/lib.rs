@@ -5,6 +5,8 @@
 
 pub mod ffi;
 pub mod jass;
+mod math;
+pub mod run;
 pub mod syntax;
 pub mod wc3;
 
@@ -185,6 +187,13 @@ impl Engine {
     /// A method of a registered type, its calls the host's by `id`.
     pub fn method(&mut self, ty: &str, decl: &str, id: i32) -> Result<(), String> {
         let r = unsafe { ffi::asc_method(self.raw, c(ty).as_ptr(), c(decl).as_ptr(), id) };
+        self.result(r, &format!("{ty}::{decl}")).map(|_| ())
+    }
+
+    /// A handle type's method that needs no host (cpp/run.cpp): `kind` 0
+    /// `opEquals`, 1 `opCmp`, 2 its value as another type's, 3 as a string.
+    pub fn handle_method(&mut self, ty: &str, decl: &str, kind: i32) -> Result<(), String> {
+        let r = unsafe { ffi::asc_handle_method(ffi::asc_raw(self.raw), c(ty).as_ptr(), c(decl).as_ptr(), kind) };
         self.result(r, &format!("{ty}::{decl}")).map(|_| ())
     }
 

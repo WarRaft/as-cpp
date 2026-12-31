@@ -2139,6 +2139,9 @@ void asCContext::PrepareScriptFunction()
 	// Update framepointer
 	m_regs.stackFramePointer = m_regs.stackPointer;
 
+	// as-cpp: every variable starts as 0, not as what the memory had (each machine's its own)
+	memset(m_regs.stackFramePointer - m_currentFunction->scriptData->variableSpace, 0, sizeof(asDWORD)*m_currentFunction->scriptData->variableSpace);
+
 	// Set all object variables to 0 to guarantee that they are null before they are used
 	// Only variables on the heap should be cleared. The rest will be cleared by calling the constructor
 	// TODO: Need a fast way to iterate over this list (perhaps a pointer in variables to give index of next object var, or perhaps just order the array with object types first)
@@ -3574,7 +3577,7 @@ static const void *const dispatch_table[256] = {
 		NEXT_INSTRUCTION();
 
 	INSTRUCTION(asBC_fTOi):
-		*(l_fp - asBC_SWORDARG0(l_bc)) = int(*(float*)(l_fp - asBC_SWORDARG0(l_bc)));
+		*(l_fp - asBC_SWORDARG0(l_bc)) = asc_to_i32(*(float*)(l_fp - asBC_SWORDARG0(l_bc)));
 		l_bc++;
 		NEXT_INSTRUCTION();
 
@@ -3590,10 +3593,10 @@ static const void *const dispatch_table[256] = {
 			{
 				// For consistency across compilers and target systems we must cast to int first, 
 				// because on some compilers the cast of a negative float value to uint result in 0
-				*(l_fp - asBC_SWORDARG0(l_bc)) = asUINT(int(f));
+				*(l_fp - asBC_SWORDARG0(l_bc)) = asc_to_u32(f);
 			}
 			else
-				*(l_fp - asBC_SWORDARG0(l_bc)) = asUINT(f);
+				*(l_fp - asBC_SWORDARG0(l_bc)) = asc_to_u32(f);
 		}
 		l_bc++;
 		NEXT_INSTRUCTION();
@@ -3623,7 +3626,7 @@ static const void *const dispatch_table[256] = {
 		NEXT_INSTRUCTION();
 
 	INSTRUCTION(asBC_dTOi):
-		*(l_fp - asBC_SWORDARG0(l_bc)) = int(*(double*)(l_fp - asBC_SWORDARG1(l_bc)));
+		*(l_fp - asBC_SWORDARG0(l_bc)) = asc_to_i32(*(double*)(l_fp - asBC_SWORDARG1(l_bc)));
 		l_bc += 2;
 		NEXT_INSTRUCTION();
 
@@ -3634,10 +3637,10 @@ static const void *const dispatch_table[256] = {
 			{
 				// For consistency across compilers and target systems we must cast to int first, 
 				// because on some compilers the cast of a negative float value to uint result in 0
-				*(l_fp - asBC_SWORDARG0(l_bc)) = asUINT(int(d));
+				*(l_fp - asBC_SWORDARG0(l_bc)) = asc_to_u32(d);
 			}
 			else
-				*(l_fp - asBC_SWORDARG0(l_bc)) = asUINT(d);
+				*(l_fp - asBC_SWORDARG0(l_bc)) = asc_to_u32(d);
 		}
 		l_bc += 2;
 		NEXT_INSTRUCTION();
@@ -4058,12 +4061,12 @@ static const void *const dispatch_table[256] = {
 		NEXT_INSTRUCTION();
 
 	INSTRUCTION(asBC_fTOi64):
-		*(asINT64*)(l_fp - asBC_SWORDARG0(l_bc)) = asINT64(*(float*)(l_fp - asBC_SWORDARG1(l_bc)));
+		*(asINT64*)(l_fp - asBC_SWORDARG0(l_bc)) = asc_to_i64(*(float*)(l_fp - asBC_SWORDARG1(l_bc)));
 		l_bc += 2;
 		NEXT_INSTRUCTION();
 
 	INSTRUCTION(asBC_dTOi64):
-		*(asINT64*)(l_fp - asBC_SWORDARG0(l_bc)) = asINT64(*(double*)(l_fp - asBC_SWORDARG0(l_bc)));
+		*(asINT64*)(l_fp - asBC_SWORDARG0(l_bc)) = asc_to_i64(*(double*)(l_fp - asBC_SWORDARG0(l_bc)));
 		l_bc++;
 		NEXT_INSTRUCTION();
 
@@ -4074,10 +4077,10 @@ static const void *const dispatch_table[256] = {
 			{
 				// For consistency across compilers and target systems we must cast to int first, 
 				// because on some compilers the cast of a negative float value to uint result in 0
-				*(asQWORD*)(l_fp - asBC_SWORDARG0(l_bc)) = asQWORD(asINT64(f));
+				*(asQWORD*)(l_fp - asBC_SWORDARG0(l_bc)) = asc_to_u64(f);
 			}
 			else
-				*(asQWORD*)(l_fp - asBC_SWORDARG0(l_bc)) = asQWORD(f);
+				*(asQWORD*)(l_fp - asBC_SWORDARG0(l_bc)) = asc_to_u64(f);
 		}
 		l_bc += 2;
 		NEXT_INSTRUCTION();
@@ -4089,10 +4092,10 @@ static const void *const dispatch_table[256] = {
 			{
 				// For consistency across compilers and target systems we must cast to int first, 
 				// because on some compilers the cast of a negative float value to uint result in 0
-				*(asQWORD*)(l_fp - asBC_SWORDARG0(l_bc)) = asQWORD(asINT64(d));
+				*(asQWORD*)(l_fp - asBC_SWORDARG0(l_bc)) = asc_to_u64(d);
 			}
 			else
-				*(asQWORD*)(l_fp - asBC_SWORDARG0(l_bc)) = asQWORD(d);
+				*(asQWORD*)(l_fp - asBC_SWORDARG0(l_bc)) = asc_to_u64(d);
 		}
 		l_bc++;
 		NEXT_INSTRUCTION();

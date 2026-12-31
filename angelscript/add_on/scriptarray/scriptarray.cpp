@@ -1576,7 +1576,7 @@ void CScriptArray::Sort(asUINT startAt, asUINT count, bool asc)
 
 		// Do the sorting
 		CScriptArray::customLess customLess = { asc, cmpContext, cache ? cache->cmpFunc : 0 };
-		std::sort((void**)GetArrayItemPointer(start), (void**)GetArrayItemPointer(end), customLess);
+		asc_sort((void**)GetArrayItemPointer(start), (void**)GetArrayItemPointer(end), customLess);
 
 		// Clean up
 		if( cmpContext )

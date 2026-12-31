@@ -22,6 +22,53 @@ pub struct Section {
 pub type CallFn = unsafe extern "C" fn(host: *mut c_void, id: c_int, call: *mut Generic);
 pub type IncludeFn = unsafe extern "C" fn(host: *mut c_void, include: *const c_char, from: *const c_char, name: *mut *const c_char, text: *mut *const c_char, len: *mut usize) -> c_int;
 
+/// AngelScript's own: an engine, a thread (context), a function; run.cpp's.
+macro_rules! opaque {
+    ($($n:ident)*) => {$(
+        #[repr(C)]
+        pub struct $n {
+            _private: [u8; 0],
+        }
+    )*};
+}
+opaque! { Raw Context Function Run Thread }
+
+pub type LineFn = unsafe extern "C" fn(host: *mut c_void, ctx: *mut Context);
+
+// cpp/run.cpp.
+unsafe extern "C" {
+    pub fn asc_raw(e: *mut Engine) -> *mut Raw;
+    pub fn asc_handle_method(e: *mut Raw, ty: *const c_char, decl: *const c_char, kind: c_int) -> c_int;
+    pub fn asc_run_new(e: *mut Raw, module: *const c_char) -> *mut Run;
+    pub fn asc_run_free(r: *mut Run);
+    pub fn asc_run_line(r: *mut Run, line: Option<LineFn>, host: *mut c_void);
+    pub fn asc_global(e: *mut Raw, i: usize, ns: *mut *const c_char, name: *mut *const c_char, is_string: *mut c_int, size: *mut c_int) -> *mut c_void;
+    pub fn asc_string_set(at: *mut c_void, text: *const c_char, len: usize);
+    pub fn asc_string_get(at: *const c_void, len: *mut usize) -> *const c_char;
+    pub fn asc_code(r: *mut Run, f: *mut Function) -> c_int;
+    pub fn asc_function_of(r: *mut Run, code: c_int) -> *mut Function;
+    pub fn asc_code_name(r: *mut Run, code: c_int) -> *const c_char;
+    pub fn asc_find(r: *mut Run, name: *const c_char) -> c_int;
+    pub fn asc_thread_new(r: *mut Run, code: c_int) -> *mut Thread;
+    pub fn asc_thread_free(t: *mut Thread);
+    pub fn asc_thread_run(t: *mut Thread, limit: usize) -> c_int;
+    pub fn asc_thread_return(t: *mut Thread) -> u32;
+    pub fn asc_thread_context(t: *mut Thread) -> *mut Context;
+    pub fn asc_globals(r: *mut Run, limit: usize, why: *mut *const c_char) -> c_int;
+    pub fn asc_suspend();
+    pub fn asc_abort();
+    pub fn asc_exception(text: *const c_char);
+    pub fn asc_where(ctx: *mut Context, level: u32, function: *mut *const c_char, section: *mut *const c_char, row: *mut c_int, col: *mut c_int) -> c_int;
+    pub fn asc_exception_text(t: *mut Thread, function: *mut *const c_char, section: *mut *const c_char, row: *mut c_int, col: *mut c_int) -> *const c_char;
+    pub fn asc_arg_bits(g: *mut Generic, i: u32, size: c_int) -> u64;
+    pub fn asc_arg_handle(g: *mut Generic, i: u32) -> u32;
+    pub fn asc_arg_string(g: *mut Generic, i: u32) -> *const c_void;
+    pub fn asc_arg_function(g: *mut Generic, i: u32) -> *mut Function;
+    pub fn asc_return_bits(g: *mut Generic, v: u64, size: c_int);
+    pub fn asc_return_string(g: *mut Generic, text: *const c_char, len: usize);
+    pub fn asc_return_function(g: *mut Generic, f: *mut Function);
+}
+
 unsafe extern "C" {
     pub fn asc_new(host: *mut c_void, call: CallFn, include: IncludeFn) -> *mut Engine;
     pub fn asc_free(e: *mut Engine);

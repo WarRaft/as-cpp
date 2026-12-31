@@ -5,6 +5,9 @@
 fn main() {
     let mut b = cc::Build::new();
     b.cpp(true).std("c++14").define("AS_MAX_PORTABILITY", None).include("angelscript/include").include("angelscript/add_on").include("cpp").warnings(false);
+    // What C++ leaves to the compiler or the processor, the same on every
+    // system (cpp/same.h, before each file); no a*b+c done at once (ARM).
+    b.flag("-include").flag("cpp/same.h").flag("-ffp-contract=off");
     for dir in ["angelscript/source", "angelscript/add_on/datetime", "angelscript/add_on/scriptany", "angelscript/add_on/scriptarray", "angelscript/add_on/scriptbuilder", "angelscript/add_on/scriptdictionary", "angelscript/add_on/scriptgrid", "angelscript/add_on/scripthandle", "angelscript/add_on/scriptmath", "angelscript/add_on/scriptstdstring", "angelscript/add_on/weakref"] {
         for entry in std::fs::read_dir(dir).unwrap() {
             let p = entry.unwrap().path();
@@ -14,6 +17,8 @@ fn main() {
         }
     }
     b.file("cpp/glue.cpp");
+    // A module run: its threads, its natives' calls.
+    b.file("cpp/run.cpp");
     // UjAPI's `table`: the dictionary add-on with uint64 keys.
     b.file("cpp/scripttable/scripttable.cpp");
     // What UjAPI registers over the add-ons (ints in dictionary and table,

@@ -9250,7 +9250,7 @@ void asCCompiler::ImplicitConversionConstant(asCExprContext *from, const asCData
 			if (from->type.dataType.IsFloatType())
 			{
 				float fc = from->type.GetConstantF();
-				asINT64 ic = asINT64(fc);
+				asINT64 ic = asc_to_i64(fc);
 				
 				if (asINT64(ic) != fc)
 				{
@@ -9271,7 +9271,7 @@ void asCCompiler::ImplicitConversionConstant(asCExprContext *from, const asCData
 			else if (from->type.dataType.IsDoubleType())
 			{
 				double fc = from->type.GetConstantD();
-				asINT64 ic = asINT64(fc);
+				asINT64 ic = asc_to_i64(fc);
 				
 				if (asINT64(ic) != fc)
 				{
@@ -9350,7 +9350,7 @@ void asCCompiler::ImplicitConversionConstant(asCExprContext *from, const asCData
 			if( from->type.dataType.IsFloatType() )
 			{
 				float fc = from->type.GetConstantF();
-				asINT64 ic = int(fc);
+				asINT64 ic = asc_to_i32(fc);
 
 				if( float(ic) != fc )
 				{
@@ -9371,7 +9371,7 @@ void asCCompiler::ImplicitConversionConstant(asCExprContext *from, const asCData
 			else if( from->type.dataType.IsDoubleType() )
 			{
 				double fc = from->type.GetConstantD();
-				asINT64 ic = int(fc);
+				asINT64 ic = asc_to_i32(fc);
 
 				if( double(ic) != fc )
 				{
@@ -9468,7 +9468,7 @@ void asCCompiler::ImplicitConversionConstant(asCExprContext *from, const asCData
 		if( from->type.dataType.IsFloatType() )
 		{
 			float fc = from->type.GetConstantF();
-			asINT64 ic = asINT64(fc);
+			asINT64 ic = asc_to_i64(fc);
 
 			if( float(ic) != fc )
 			{
@@ -9481,7 +9481,7 @@ void asCCompiler::ImplicitConversionConstant(asCExprContext *from, const asCData
 		else if( from->type.dataType.IsDoubleType() )
 		{
 			double fc = from->type.GetConstantD();
-			asINT64 ic = asINT64(fc);
+			asINT64 ic = asc_to_i64(fc);
 
 			if( double(ic) != fc )
 			{
@@ -9527,7 +9527,7 @@ void asCCompiler::ImplicitConversionConstant(asCExprContext *from, const asCData
 			float fc = from->type.GetConstantF();
 			// Some compilers set the value to 0 when converting a negative float to unsigned int.
 			// To maintain a consistent behaviour across compilers we convert to int first.
-			asUINT uic = asUINT(int(fc));
+			asUINT uic = asc_to_u32(fc);
 
 			if( float(uic) != fc )
 			{
@@ -9544,7 +9544,7 @@ void asCCompiler::ImplicitConversionConstant(asCExprContext *from, const asCData
 			double fc = from->type.GetConstantD();
 			// Some compilers set the value to 0 when converting a negative double to unsigned int.
 			// To maintain a consistent behaviour across compilers we convert to int first.
-			asUINT uic = asUINT(int(fc));
+			asUINT uic = asc_to_u32(fc);
 
 			if( double(uic) != fc )
 			{
@@ -9652,7 +9652,7 @@ void asCCompiler::ImplicitConversionConstant(asCExprContext *from, const asCData
 		{
 			float fc = from->type.GetConstantF();
 			// Convert first to int64 then to uint64 to avoid negative float becoming 0 on gnuc base compilers
-			asQWORD uic = asQWORD(asINT64(fc));
+			asQWORD uic = asc_to_u64(fc);
 
 #if !defined(_MSC_VER) || _MSC_VER > 1200 // MSVC++ 6
 			// MSVC6 doesn't support this conversion
@@ -9668,7 +9668,7 @@ void asCCompiler::ImplicitConversionConstant(asCExprContext *from, const asCData
 		{
 			double fc = from->type.GetConstantD();
 			// Convert first to int64 then to uint64 to avoid negative float becoming 0 on gnuc base compilers
-			asQWORD uic = asQWORD(asINT64(fc));
+			asQWORD uic = asc_to_u64(fc);
 
 #if !defined(_MSC_VER) || _MSC_VER > 1200 // MSVC++ 6
 			// MSVC6 doesn't support this conversion

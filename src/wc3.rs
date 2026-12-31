@@ -21,7 +21,9 @@ pub const NIL: &str = "niltype";
 pub const COROUTINE: &str = "coroutine";
 /// JASS's names UjAPI gives as typedefs: name, type.
 pub const TYPEDEFS: [(&str, &str); 3] = [("integer", "int"), ("code", "uint"), ("boolean", "bool")];
-/// UjAPI's own functions, outside `Jass::` (stubs here: id -1).
+/// UjAPI's own functions, outside `Jass::` (their ids go down from `OWN`,
+/// then `STD`'s: src/run.rs does them).
+pub const OWN: i32 = -2;
 pub const FUNCTIONS: [&str; 7] = [
     "void yield()",
     "void createThread(coroutine@, dictionary@)",
@@ -161,32 +163,32 @@ pub fn register(e: &mut Engine, files: &[(&str, &str)]) -> (Vec<Registered>, Vec
     // itself, then each parent (converted to it, and the parent compared
     // with it) and nil.
     let compared = |e: &mut Engine, t: &str, with: &str| -> Vec<Result<(), String>> {
-        vec![e.method(t, &format!("bool opEquals(const {with} &in) const"), -1), e.method(t, &format!("int opCmp(const {with} &in) const"), -1)]
+        vec![e.handle_method(t, &format!("bool opEquals(const {with} &in) const"), 0), e.handle_method(t, &format!("int opCmp(const {with} &in) const"), 1)]
     };
     for t in &types {
         say!(e.int_constructor(t));
-        say!(e.method(t, "string opImplConv() const", -1));
+        say!(e.handle_method(t, "string opImplConv() const", 3));
         for r in compared(e, t, t) {
             say!(r);
         }
         for a in ancestors(t).into_iter().chain(std::iter::once(NIL.to_string())) {
-            say!(e.method(t, &format!("{a} opImplConv() const"), -1));
+            say!(e.handle_method(t, &format!("{a} opImplConv() const"), 2));
             for r in compared(e, t, &a) {
                 say!(r);
             }
             if a != NIL {
-                say!(e.method(&a, &format!("bool opEquals(const {t} &in) const"), -1));
+                say!(e.handle_method(&a, &format!("bool opEquals(const {t} &in) const"), 0));
             }
         }
     }
     say!(e.int_constructor(NIL));
-    say!(e.method(NIL, "string opImplConv() const", -1));
+    say!(e.handle_method(NIL, "string opImplConv() const", 3));
     for r in compared(e, NIL, NIL) {
         say!(r);
     }
     for t in &types {
-        say!(e.method(NIL, &format!("bool opEquals(const {t} &in) const"), -1));
-        say!(e.method(NIL, &format!("{t} opImplConv() const"), -1));
+        say!(e.handle_method(NIL, &format!("bool opEquals(const {t} &in) const"), 0));
+        say!(e.handle_method(NIL, &format!("{t} opImplConv() const"), 2));
     }
     say!(e.global(&format!("const {NIL} nil"), false));
     for (name, ty) in TYPEDEFS {
@@ -195,8 +197,8 @@ pub fn register(e: &mut Engine, files: &[(&str, &str)]) -> (Vec<Registered>, Vec
     say!(e.funcdef(&format!("void {CALLBACK}()")));
     say!(e.funcdef(&format!("bool {CONDITION}()")));
     say!(e.funcdef(&format!("void {COROUTINE}(dictionary@)")));
-    for f in FUNCTIONS {
-        say!(e.function(f, -1));
+    for (i, f) in FUNCTIONS.iter().enumerate() {
+        say!(e.function(f, OWN - i as i32));
     }
     // Natives and globals: Jass::.
     say!(e.namespace("Jass"));
@@ -231,9 +233,9 @@ pub fn register(e: &mut Engine, files: &[(&str, &str)]) -> (Vec<Registered>, Vec
             }
         }
     }
-    for (ns, f) in STD {
+    for (i, (ns, f)) in STD.iter().enumerate() {
         say!(e.namespace(ns));
-        say!(e.function(f, -1));
+        say!(e.function(f, OWN - (FUNCTIONS.len() + i) as i32));
     }
     say!(e.namespace(""));
     (natives, problems)

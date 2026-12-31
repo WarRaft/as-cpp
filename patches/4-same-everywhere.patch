@@ -1,0 +1,215 @@
+What C++ leaves to the compiler or the machine, the same on every system (a
+script runs on every player at once): reals made integers (cpp/same.h), the
+dictionary in its keys' order, the array sorted by asc_sort, variables 0 at first.
+
+--- a/angelscript/add_on/scriptarray/scriptarray.cpp
++++ b/angelscript/add_on/scriptarray/scriptarray.cpp
+@@ -1576,7 +1576,7 @@
+ 
+ 		// Do the sorting
+ 		CScriptArray::customLess customLess = { asc, cmpContext, cache ? cache->cmpFunc : 0 };
+-		std::sort((void**)GetArrayItemPointer(start), (void**)GetArrayItemPointer(end), customLess);
++		asc_sort((void**)GetArrayItemPointer(start), (void**)GetArrayItemPointer(end), customLess);
+ 
+ 		// Clean up
+ 		if( cmpContext )
+--- a/angelscript/add_on/scriptdictionary/scriptdictionary.h
++++ b/angelscript/add_on/scriptdictionary/scriptdictionary.h
+@@ -25,7 +25,7 @@
+ // is generally more performatic for lookups than the std::map which is a
+ // binary tree.
+ // TODO: memory: The map allocator should use the asAllocMem and asFreeMem
+-#if AS_CAN_USE_CPP11
++#if 0 // as-cpp: in the keys' order, the same everywhere
+ #include <unordered_map>
+ typedef std::unordered_map<dictKey_t, AS_NAMESPACE_QUALIFIER CScriptDictValue> dictMap_t;
+ #else
+--- a/angelscript/source/as_compiler.cpp
++++ b/angelscript/source/as_compiler.cpp
+@@ -9250,7 +9250,7 @@
+ 			if (from->type.dataType.IsFloatType())
+ 			{
+ 				float fc = from->type.GetConstantF();
+-				asINT64 ic = asINT64(fc);
++				asINT64 ic = asc_to_i64(fc);
+ 				
+ 				if (asINT64(ic) != fc)
+ 				{
+@@ -9271,7 +9271,7 @@
+ 			else if (from->type.dataType.IsDoubleType())
+ 			{
+ 				double fc = from->type.GetConstantD();
+-				asINT64 ic = asINT64(fc);
++				asINT64 ic = asc_to_i64(fc);
+ 				
+ 				if (asINT64(ic) != fc)
+ 				{
+@@ -9350,7 +9350,7 @@
+ 			if( from->type.dataType.IsFloatType() )
+ 			{
+ 				float fc = from->type.GetConstantF();
+-				asINT64 ic = int(fc);
++				asINT64 ic = asc_to_i32(fc);
+ 
+ 				if( float(ic) != fc )
+ 				{
+@@ -9371,7 +9371,7 @@
+ 			else if( from->type.dataType.IsDoubleType() )
+ 			{
+ 				double fc = from->type.GetConstantD();
+-				asINT64 ic = int(fc);
++				asINT64 ic = asc_to_i32(fc);
+ 
+ 				if( double(ic) != fc )
+ 				{
+@@ -9468,7 +9468,7 @@
+ 		if( from->type.dataType.IsFloatType() )
+ 		{
+ 			float fc = from->type.GetConstantF();
+-			asINT64 ic = asINT64(fc);
++			asINT64 ic = asc_to_i64(fc);
+ 
+ 			if( float(ic) != fc )
+ 			{
+@@ -9481,7 +9481,7 @@
+ 		else if( from->type.dataType.IsDoubleType() )
+ 		{
+ 			double fc = from->type.GetConstantD();
+-			asINT64 ic = asINT64(fc);
++			asINT64 ic = asc_to_i64(fc);
+ 
+ 			if( double(ic) != fc )
+ 			{
+@@ -9527,7 +9527,7 @@
+ 			float fc = from->type.GetConstantF();
+ 			// Some compilers set the value to 0 when converting a negative float to unsigned int.
+ 			// To maintain a consistent behaviour across compilers we convert to int first.
+-			asUINT uic = asUINT(int(fc));
++			asUINT uic = asc_to_u32(fc);
+ 
+ 			if( float(uic) != fc )
+ 			{
+@@ -9544,7 +9544,7 @@
+ 			double fc = from->type.GetConstantD();
+ 			// Some compilers set the value to 0 when converting a negative double to unsigned int.
+ 			// To maintain a consistent behaviour across compilers we convert to int first.
+-			asUINT uic = asUINT(int(fc));
++			asUINT uic = asc_to_u32(fc);
+ 
+ 			if( double(uic) != fc )
+ 			{
+@@ -9652,7 +9652,7 @@
+ 		{
+ 			float fc = from->type.GetConstantF();
+ 			// Convert first to int64 then to uint64 to avoid negative float becoming 0 on gnuc base compilers
+-			asQWORD uic = asQWORD(asINT64(fc));
++			asQWORD uic = asc_to_u64(fc);
+ 
+ #if !defined(_MSC_VER) || _MSC_VER > 1200 // MSVC++ 6
+ 			// MSVC6 doesn't support this conversion
+@@ -9668,7 +9668,7 @@
+ 		{
+ 			double fc = from->type.GetConstantD();
+ 			// Convert first to int64 then to uint64 to avoid negative float becoming 0 on gnuc base compilers
+-			asQWORD uic = asQWORD(asINT64(fc));
++			asQWORD uic = asc_to_u64(fc);
+ 
+ #if !defined(_MSC_VER) || _MSC_VER > 1200 // MSVC++ 6
+ 			// MSVC6 doesn't support this conversion
+--- a/angelscript/source/as_context.cpp
++++ b/angelscript/source/as_context.cpp
+@@ -2139,6 +2139,9 @@
+ 	// Update framepointer
+ 	m_regs.stackFramePointer = m_regs.stackPointer;
+ 
++	// as-cpp: every variable starts as 0, not as what the memory had (each machine's its own)
++	memset(m_regs.stackFramePointer - m_currentFunction->scriptData->variableSpace, 0, sizeof(asDWORD)*m_currentFunction->scriptData->variableSpace);
++
+ 	// Set all object variables to 0 to guarantee that they are null before they are used
+ 	// Only variables on the heap should be cleared. The rest will be cleared by calling the constructor
+ 	// TODO: Need a fast way to iterate over this list (perhaps a pointer in variables to give index of next object var, or perhaps just order the array with object types first)
+@@ -3574,7 +3577,7 @@
+ 		NEXT_INSTRUCTION();
+ 
+ 	INSTRUCTION(asBC_fTOi):
+-		*(l_fp - asBC_SWORDARG0(l_bc)) = int(*(float*)(l_fp - asBC_SWORDARG0(l_bc)));
++		*(l_fp - asBC_SWORDARG0(l_bc)) = asc_to_i32(*(float*)(l_fp - asBC_SWORDARG0(l_bc)));
+ 		l_bc++;
+ 		NEXT_INSTRUCTION();
+ 
+@@ -3590,10 +3593,10 @@
+ 			{
+ 				// For consistency across compilers and target systems we must cast to int first, 
+ 				// because on some compilers the cast of a negative float value to uint result in 0
+-				*(l_fp - asBC_SWORDARG0(l_bc)) = asUINT(int(f));
++				*(l_fp - asBC_SWORDARG0(l_bc)) = asc_to_u32(f);
+ 			}
+ 			else
+-				*(l_fp - asBC_SWORDARG0(l_bc)) = asUINT(f);
++				*(l_fp - asBC_SWORDARG0(l_bc)) = asc_to_u32(f);
+ 		}
+ 		l_bc++;
+ 		NEXT_INSTRUCTION();
+@@ -3623,7 +3626,7 @@
+ 		NEXT_INSTRUCTION();
+ 
+ 	INSTRUCTION(asBC_dTOi):
+-		*(l_fp - asBC_SWORDARG0(l_bc)) = int(*(double*)(l_fp - asBC_SWORDARG1(l_bc)));
++		*(l_fp - asBC_SWORDARG0(l_bc)) = asc_to_i32(*(double*)(l_fp - asBC_SWORDARG1(l_bc)));
+ 		l_bc += 2;
+ 		NEXT_INSTRUCTION();
+ 
+@@ -3634,10 +3637,10 @@
+ 			{
+ 				// For consistency across compilers and target systems we must cast to int first, 
+ 				// because on some compilers the cast of a negative float value to uint result in 0
+-				*(l_fp - asBC_SWORDARG0(l_bc)) = asUINT(int(d));
++				*(l_fp - asBC_SWORDARG0(l_bc)) = asc_to_u32(d);
+ 			}
+ 			else
+-				*(l_fp - asBC_SWORDARG0(l_bc)) = asUINT(d);
++				*(l_fp - asBC_SWORDARG0(l_bc)) = asc_to_u32(d);
+ 		}
+ 		l_bc += 2;
+ 		NEXT_INSTRUCTION();
+@@ -4058,12 +4061,12 @@
+ 		NEXT_INSTRUCTION();
+ 
+ 	INSTRUCTION(asBC_fTOi64):
+-		*(asINT64*)(l_fp - asBC_SWORDARG0(l_bc)) = asINT64(*(float*)(l_fp - asBC_SWORDARG1(l_bc)));
++		*(asINT64*)(l_fp - asBC_SWORDARG0(l_bc)) = asc_to_i64(*(float*)(l_fp - asBC_SWORDARG1(l_bc)));
+ 		l_bc += 2;
+ 		NEXT_INSTRUCTION();
+ 
+ 	INSTRUCTION(asBC_dTOi64):
+-		*(asINT64*)(l_fp - asBC_SWORDARG0(l_bc)) = asINT64(*(double*)(l_fp - asBC_SWORDARG0(l_bc)));
++		*(asINT64*)(l_fp - asBC_SWORDARG0(l_bc)) = asc_to_i64(*(double*)(l_fp - asBC_SWORDARG0(l_bc)));
+ 		l_bc++;
+ 		NEXT_INSTRUCTION();
+ 
+@@ -4074,10 +4077,10 @@
+ 			{
+ 				// For consistency across compilers and target systems we must cast to int first, 
+ 				// because on some compilers the cast of a negative float value to uint result in 0
+-				*(asQWORD*)(l_fp - asBC_SWORDARG0(l_bc)) = asQWORD(asINT64(f));
++				*(asQWORD*)(l_fp - asBC_SWORDARG0(l_bc)) = asc_to_u64(f);
+ 			}
+ 			else
+-				*(asQWORD*)(l_fp - asBC_SWORDARG0(l_bc)) = asQWORD(f);
++				*(asQWORD*)(l_fp - asBC_SWORDARG0(l_bc)) = asc_to_u64(f);
+ 		}
+ 		l_bc += 2;
+ 		NEXT_INSTRUCTION();
+@@ -4089,10 +4092,10 @@
+ 			{
+ 				// For consistency across compilers and target systems we must cast to int first, 
+ 				// because on some compilers the cast of a negative float value to uint result in 0
+-				*(asQWORD*)(l_fp - asBC_SWORDARG0(l_bc)) = asQWORD(asINT64(d));
++				*(asQWORD*)(l_fp - asBC_SWORDARG0(l_bc)) = asc_to_u64(d);
+ 			}
+ 			else
+-				*(asQWORD*)(l_fp - asBC_SWORDARG0(l_bc)) = asQWORD(d);
++				*(asQWORD*)(l_fp - asBC_SWORDARG0(l_bc)) = asc_to_u64(d);
+ 		}
+ 		l_bc++;
+ 		NEXT_INSTRUCTION();
