@@ -161,6 +161,10 @@ impl Script {
         self.natives.iter().map(|(r, ..)| r)
     }
 
+    pub fn native(&self, id: usize) -> &Registered {
+        &self.natives[id].0
+    }
+
     /// Each of `Jass::`'s globals set to what `value` gives of its name (its
     /// first value is common.j's, the host's to know).
     pub fn set_globals(&mut self, mut value: impl FnMut(&str) -> Option<Value>) {
@@ -269,6 +273,41 @@ impl Script {
             }
             out.push(place(f, s, row, col));
         }
+    }
+
+    /// The script's state with these threads asleep (`cpp/save.cpp`): globals,
+    /// every object reached, the functions given as code (their numbers stay).
+    pub fn save(&self, threads: &[&Thread]) -> Result<Vec<u8>, String> {
+        let asleep: Vec<*mut ffi::Thread> = threads.iter().filter(|t| t.done.is_none()).map(|t| t.raw).collect();
+        let (mut len, mut why) = (0, std::ptr::null());
+        let p = unsafe { ffi::asc_save(self.run, asleep.as_ptr(), asleep.len(), &mut len, &mut why) };
+        if p.is_null() {
+            return Err(text(why));
+        }
+        let mut out = (threads.len() as u32).to_le_bytes().to_vec();
+        for t in threads {
+            out.push(t.done.is_some() as u8);
+            out.extend(t.done.unwrap_or(0).to_le_bytes());
+        }
+        out.extend(unsafe { std::slice::from_raw_parts(p as *const u8, len) });
+        Ok(out)
+    }
+
+    /// A state saved, made again in this script: the same one, just built,
+    /// nothing of it run (after an error: of no use). Its threads, as given.
+    pub fn load(&mut self, bytes: &[u8]) -> Result<Vec<Thread>, String> {
+        let short = || "it ends too early".to_string();
+        let n = u32::from_le_bytes(bytes.get(..4).ok_or_else(short)?.try_into().unwrap()) as usize;
+        let state = bytes.get(4..n.checked_mul(5).ok_or_else(short)? + 4).ok_or_else(short)?;
+        let done: Vec<Option<u32>> = state.chunks(5).map(|c| (c[0] != 0).then(|| u32::from_le_bytes(c[1..].try_into().unwrap()))).collect();
+        let rest = &bytes[4 + n * 5..];
+        let mut asleep = vec![std::ptr::null_mut(); done.iter().filter(|d| d.is_none()).count()];
+        let mut why = std::ptr::null();
+        if unsafe { ffi::asc_load(self.run, rest.as_ptr() as *const c_char, rest.len(), asleep.as_mut_ptr(), asleep.len(), &mut why) } != 0 {
+            return Err(text(why));
+        }
+        let mut asleep = asleep.into_iter();
+        Ok(done.into_iter().map(|d| if d.is_some() { Thread { raw: std::ptr::null_mut(), done: d } } else { Thread { raw: asleep.next().unwrap(), done: None } }).collect())
     }
 
     /// Functions called that do nothing here, each once.

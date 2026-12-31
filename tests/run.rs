@@ -201,3 +201,173 @@ fn the_same_everywhere() {
     assert_eq!(said[21], "k0 k1 k10 k11 k2 k3 k4 k5 k6 k7 k8 k9 ");
     assert_eq!(said[22], "1e+20 0.1 0.233333");
 }
+
+/// `main` and what it gives as code, each run to its end in turns; saved and
+/// loaded into a new script after `at` turns (never: `usize::MAX`).
+fn turns(text: &str, at: usize) -> (Vec<String>, usize) {
+    let (mut s, mut g) = script(text);
+    let mut threads = vec![];
+    // Begun as soon as made, as the game does: only those asleep are saved.
+    let mut begun = vec![s.find("main").unwrap()];
+    let mut n = 0;
+    loop {
+        while let Some(c) = begun.pop() {
+            let mut t = s.thread(c).unwrap();
+            if s.run(&mut t, &mut g, 1_000_000) == Outcome::Slept {
+                threads.push(t);
+            }
+            begun.append(&mut g.code);
+        }
+        if n == at {
+            let bytes = s.save(&threads.iter().collect::<Vec<_>>()).unwrap_or_else(|e| panic!("saved at {at}: {e}"));
+            let (new, m) = Script::new(&[("common.j", JASS)], &[("war3map.as", text.as_bytes())], &[], &mut |_, _| None);
+            let mut new = new.unwrap_or_else(|| panic!("{m:#?}"));
+            new.set_globals(|n| match n {
+                "RACE_HUMAN" => Some(Value::Handle(1)),
+                "MAX" => Some(Value::Int(16)),
+                "PI2" => Some(Value::Real(1.5f32.to_bits())),
+                _ => None,
+            });
+            let loaded = new.load(&bytes).unwrap_or_else(|e| panic!("loaded at {at}: {e}"));
+            // The same state saved again is the same bytes.
+            let again = new.save(&loaded.iter().collect::<Vec<_>>()).unwrap();
+            let same = again.iter().zip(&bytes).take_while(|(a, b)| a == b).count();
+            assert!(again == bytes, "at {at}: saved again it differs from {same}: {:?} {:?}", String::from_utf8_lossy(&bytes[same.saturating_sub(40)..]), String::from_utf8_lossy(&again[same.saturating_sub(40)..]));
+            for (a, b) in threads.iter().zip(&loaded) {
+                assert_eq!(s.stack(a), new.stack(b), "at {at}");
+            }
+            // The old one's threads go before it does.
+            drop(std::mem::replace(&mut threads, loaded));
+            s = new;
+        }
+        if threads.is_empty() {
+            return (g.said, n);
+        }
+        let mut t = threads.remove(0);
+        match s.run(&mut t, &mut g, 1_000_000) {
+            Outcome::Slept => threads.push(t),
+            Outcome::Done(_) => {}
+            o => panic!("at {at}, turn {n}: {o:?} {:?}", g.said),
+        }
+        begun.append(&mut g.code);
+        n += 1;
+    }
+}
+
+/// Saved at each of its turns it goes on as if it weren't.
+fn saved(text: &str) -> Vec<String> {
+    let (said, n) = turns(text, usize::MAX);
+    assert!(n > 1);
+    for at in 0..n {
+        assert_eq!(turns(text, at).0, said, "saved at {at}");
+    }
+    said
+}
+
+#[test]
+fn saved_values() {
+    let said = saved(r#"
+        enum E { One = 1, Two }
+        int count = 3; string name = "global"; double d = 0.1; E e = Two; unit made = Jass::Spawn('hfoo', 1, true, "x"); bool flag;
+        void f(int a, string b, float c, int64 big) {
+            uint8 small = 200; string local = b + a; race r = Jass::RACE_HUMAN; unit none;
+            for (int i = 0; i < 3; i++) {
+                string s = "i" + i;
+                Jass::TriggerSleepAction(1.0f);
+                count += i; name += s; flag = !flag;
+                Jass::Say(s + " " + local + " " + c + " " + big + " " + small + " " + count + " " + name + " " + d + " " + int(e) + " " + (r == Jass::RACE_HUMAN) + (none == nil) + flag + Jass::Name(made));
+            }
+        }
+        void main() { f(7, "arg", 1.25f, 5000000000); if (count > 0) { string inner = "in"; Jass::TriggerSleepAction(1.0f); Jass::Say(inner); } }"#);
+    assert_eq!(said.len(), 5, "{said:?}");
+}
+
+#[test]
+fn saved_objects() {
+    saved(r#"
+        interface Named { string who(); }
+        class Base : Named { int n; Base@ next; string who() { return "base" + n; } }
+        class More : Base { string more; array<int> list; More(int n) { this.n = n; more = "m" + n; list = {n, n + 1}; }
+            string who() override { return "more" + n + more + list.length(); }
+            void act() { Jass::TriggerSleepAction(1.0f); n++; list.insertLast(n); Jass::Say(who()); } }
+        class Holder { More inside = More(9); Named@ named; dictionary d; }
+        Base@ ring; Holder holder; array<Named@> all; array<array<string>> deep = {{"a", "b"}, {}, {"c"}};
+        array<string> texts = {"x", "", "z"}; dictionary dict; table tab; any@ some; ref anyref; weakref<More> weak; grid<int> g(2, 3, 5);
+        void main() {
+            More a(1), b(2);
+            @a.next = b; @b.next = a; @ring = a; @holder.named = b; all.insertLast(a); all.insertLast(holder.inside); all.insertLast(null);
+            dict["int"] = 5; dict["text"] = "text"; dict["obj"] = @b; dict["real"] = 1.5; holder.d["deep"] = deep;
+            tab[3] = 7; tab[1] = "one"; any x; x.store(@a); @some = x; @anyref = @b; @weak = @a; g[1, 2] = 8;
+            Jass::Action(CallbackFunc(a.act)); Jass::Action(CallbackFunc(holder.inside.act));
+            for (int i = 0; i < 4; i++) {
+                Jass::TriggerSleepAction(1.0f);
+                Base@ p = ring; string s;
+                for (int k = 0; k < 3; k++) { s += p.who(); @p = p.next; }
+                for (uint k = 0; k < all.length(); k++) s += all[k] is null ? "null" : all[k].who();
+                s += deep[0][1] + deep[1].length() + texts[2] + texts.length();
+                More@ o; dict.get("obj", @o); s += o.who() + (o is b);
+                s += int(dict["int"]) + string(dict["text"]) + float(dict["real"]) + int(tab[3]) + string(tab[1]);
+                More@ got; some.retrieve(@got); s += (got is a); More@ cast_ = cast<More>(anyref); s += (cast_ is b);
+                More@ w = weak; s += (w is a); s += g[1, 2] + g[0, 0];
+                array<array<string>> back; holder.d.get("deep", back); s += back[2][0];
+                deep[1].insertLast("n" + i); g[0, 0] = g[0, 0] + 1; texts.insertLast("t");
+                Jass::Say(s);
+            }
+        }"#);
+}
+
+#[test]
+fn saved_references() {
+    saved(r#"
+        class A { int n = 1; string s = "a"; array<int> list = {1, 2}; }
+        A global; int number = 4; string text = "g"; array<string> names = {"n0", "n1"};
+        void deeper(int &out o, string &in s, A &inout a, const string &in c) { o = 5; string l = s + c; Jass::TriggerSleepAction(1.0f); o += 1; a.n += 10; a.s += l; Jass::TriggerSleepAction(1.0f); o *= 2; }
+        A build(int n) { A a; a.n = n; Jass::TriggerSleepAction(1.0f); a.n++; return a; }
+        string word(const string &in s) { Jass::TriggerSleepAction(1.0f); return s + "!"; }
+        int add(int a, int b) { Jass::TriggerSleepAction(1.0f); return a + b; }
+        void change(array<string> &inout l) { l[0] += "+"; Jass::TriggerSleepAction(1.0f); l[1] += "-"; }
+        funcdef int Two(int, int);
+        void main() {
+            int x = 0; A local;
+            deeper(x, "literal", local, text); Jass::Say("" + x + local.n + local.s);
+            deeper(number, local.s, global, names[1]); Jass::Say("" + number + global.n + global.s);
+            A made = build(3); Jass::Say("" + made.n);
+            Jass::Say(word("w") + word(text) + add(add(1, 2), add(3, number)));
+            change(names); Jass::Say(names[0] + names[1]);
+            Two@ two = @add; Two@ closure = function(a, b) { Jass::TriggerSleepAction(1.0f); return a * b; };
+            Jass::Say("" + (two(2, 3) + closure(4, 5) * two(1, 1)));
+        }"#);
+}
+
+#[test]
+fn saved_by_another_script_is_told() {
+    let (s, _) = script("int a = 1; void main() { a++; }");
+    let bytes = s.save(&[]).unwrap();
+    for (text, other) in [("string a; void main() {}", "a global of another type"), ("int a; int b; void main() {}", "another script's globals")] {
+        let (mut o, _) = script(text);
+        assert_eq!(o.load(&bytes).err().as_deref(), Some(other));
+    }
+    let (mut o, _) = script("int a = 1; void main() { a++; }");
+    for n in 0..bytes.len() {
+        assert!(o.load(&bytes[..n]).is_err());
+    }
+}
+
+/// Loading runs nothing of the script: no constructor, no destructor.
+#[test]
+fn saved_runs_nothing() {
+    let said = saved(r#"
+        class C { int n; string s; C() { n = 1; Jass::Say("made"); } C(int n) { this.n = n; s = "s" + n; Jass::Say("made " + n); }
+            C(const C &in o) { n = o.n; s = o.s + "c"; Jass::Say("copied"); } ~C() { Jass::Say("gone " + n + s); }
+            C& opAssign(const C &in o) { n = o.n; s = o.s; return this; } }
+        class Outer { C inside(7); C@ held = C(8); array<C> list(2); Outer@ self() { return this; } }
+        C@ first; Outer outer; grid<C> cells(2, 1); dictionary d;
+        void main() {
+            // Seen by its own handle before its owner is.
+            @first = outer.inside; C local(5); { C block(6); Jass::TriggerSleepAction(1.0f); }
+            d["c"] = C(9); outer.list.insertLast(local); @outer.held = null;
+            for (int i = 0; i < 3; i++) { C each(20 + i); Jass::TriggerSleepAction(1.0f); first.n++; cells[1, 0].n += i; Jass::Say("" + outer.inside.n + cells[1, 0].n + outer.list[2].s); }
+            d.deleteAll(); @first = null;
+        }"#);
+    assert!(said.iter().any(|s| s == "gone 6s6") && said.iter().any(|s| s == "gone 9s9c" || s == "gone 9s9"), "{said:?}");
+}

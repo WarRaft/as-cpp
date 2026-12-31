@@ -19,6 +19,7 @@ fn main() {
     b.file("cpp/glue.cpp");
     // A module run: its threads, its natives' calls.
     b.file("cpp/run.cpp");
+    b.file("cpp/save.cpp");
     // UjAPI's `table`: the dictionary add-on with uint64 keys.
     b.file("cpp/scripttable/scripttable.cpp");
     // What UjAPI registers over the add-ons (ints in dictionary and table,

@@ -67,6 +67,8 @@ unsafe extern "C" {
     pub fn asc_return_bits(g: *mut Generic, v: u64, size: c_int);
     pub fn asc_return_string(g: *mut Generic, text: *const c_char, len: usize);
     pub fn asc_return_function(g: *mut Generic, f: *mut Function);
+    pub fn asc_save(r: *mut Run, threads: *const *mut Thread, n: usize, len: *mut usize, why: *mut *const c_char) -> *const c_char;
+    pub fn asc_load(r: *mut Run, bytes: *const c_char, len: usize, threads: *mut *mut Thread, n: usize, why: *mut *const c_char) -> c_int;
 }
 
 unsafe extern "C" {

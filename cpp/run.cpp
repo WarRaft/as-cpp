@@ -2,34 +2,13 @@
 // number, its threads (contexts), and what the host reads and writes of a
 // native's call.
 
-#include <angelscript.h>
+#include "run.h"
 
 #include <cstdlib>
 #include <cstring>
 #include <new>
 #include <string>
 #include <vector>
-
-// A thread's: how many statements it may still do, the host told each one's.
-typedef void (*asc_line_fn)(void *host, asIScriptContext *ctx);
-
-struct asc_run {
-    asIScriptEngine *engine;
-    asIScriptModule *module;
-    // Methods' and closures' handles given to the game, each a number for good
-    // (a trigger's action is never let go either).
-    std::vector<asIScriptFunction *> delegates;
-    std::vector<asIScriptContext *> idle;
-    asc_line_fn line;
-    void *host;
-};
-
-struct asc_thread {
-    asc_run *run;
-    asIScriptContext *ctx;
-    size_t left;
-    bool limit;
-};
 
 // Numbers from here are of `delegates`.
 static const int DELEGATES = 0x800000;
@@ -71,13 +50,14 @@ int asc_handle_method(asIScriptEngine *g, const char *type, const char *decl, in
 asc_run *asc_run_new(asIScriptEngine *g, const char *module) {
     asIScriptModule *m = g->GetModule(module);
     if (!m) return nullptr;
-    return new asc_run{g, m, {}, {}, nullptr, nullptr};
+    return new asc_run{g, m, {}, {}, nullptr, nullptr, {}};
 }
 
 void asc_run_free(asc_run *r) {
     if (!r) return;
     for (auto *f : r->delegates) f->Release();
     for (auto *c : r->idle) c->Release();
+    for (void *p : r->kept) asFreeMem(p);
     delete r;
 }
 
@@ -142,7 +122,9 @@ int asc_find(asc_run *r, const char *name) {
     return 0;
 }
 
-static asIScriptContext *context(asc_run *r) {
+}
+
+asIScriptContext *asc_context(asc_run *r) {
     if (!r->idle.empty()) {
         asIScriptContext *c = r->idle.back();
         r->idle.pop_back();
@@ -151,10 +133,12 @@ static asIScriptContext *context(asc_run *r) {
     return r->engine->CreateContext();
 }
 
+extern "C" {
+
 asc_thread *asc_thread_new(asc_run *r, int code) {
     asIScriptFunction *f = asc_function_of(r, code);
     if (!f || f->GetParamCount() != 0) return nullptr;
-    asc_thread *t = new asc_thread{r, context(r), 0, false};
+    asc_thread *t = new asc_thread{r, asc_context(r), 0, false};
     if (!t->ctx || t->ctx->Prepare(f) < 0) {
         if (t->ctx) t->ctx->Release();
         delete t;
@@ -229,7 +213,7 @@ const char *asc_exception_text(asc_thread *t, const char **function, const char 
 
 // The script's globals given their first values (as asc_thread_run's).
 int asc_globals(asc_run *r, size_t limit, const char **why) {
-    asc_thread t{r, context(r), limit, false};
+    asc_thread t{r, asc_context(r), limit, false};
     t.ctx->SetLineCallback(asFUNCTION(on_line), &t, asCALL_CDECL);
     int n = r->module->ResetGlobalVars(t.ctx);
     static thread_local std::string said;
