@@ -1,0 +1,174 @@
+>> keeps the sign bit, >>> fills with zeros, <<< and <<<= are added (opUShl), as in UjAPI.
+
+--- a/angelscript/source/as_compiler.cpp
++++ b/angelscript/source/as_compiler.cpp
+@@ -14420,6 +14439,7 @@
+ 	case ttShiftLeftAssign:   op = ttBitShiftLeft; break;
+ 	case ttShiftRightAAssign: op = ttBitShiftRightArith; break;
+ 	case ttShiftRightLAssign: op = ttBitShiftRight; break;
++	case ttShiftLeftLAssign:  op = ttBitShiftLeftL; break;
+ 
+ 	default: op = ttUnrecognizedToken; break;
+ 	}
+@@ -15176,7 +15196,8 @@
+ 
+ 	if( tokenType == ttBitShiftLeft ||
+ 		tokenType == ttBitShiftRight ||
+-		tokenType == ttBitShiftRightArith )
++		tokenType == ttBitShiftRightArith ||
++		tokenType == ttBitShiftLeftL )
+ 		return -3;
+ 
+ 	if( tokenType == ttAmp )
+@@ -15503,6 +15524,7 @@
+ 	case ttBitShiftLeft:       op = "opShl";  op_r = "opShl_r";  break;
+ 	case ttBitShiftRight:      op = "opShr";  op_r = "opShr_r";  break;
+ 	case ttBitShiftRightArith: op = "opUShr"; op_r = "opUShr_r"; break;
++	case ttBitShiftLeftL:      op = "opUShl"; op_r = "opUShl_r"; break; // as-cpp: UjAPI's
+ 	}
+ 
+ 	// TODO: Might be interesting to support a concatenation operator, e.g. ~
+@@ -15977,7 +15999,8 @@
+ 			op == ttBitXor             || op == ttXorAssign         ||
+ 			op == ttBitShiftLeft       || op == ttShiftLeftAssign   ||
+ 			op == ttBitShiftRight      || op == ttShiftRightLAssign ||
+-			op == ttBitShiftRightArith || op == ttShiftRightAAssign )
++			op == ttBitShiftRightArith || op == ttShiftRightAAssign ||
++			op == ttBitShiftLeftL      || op == ttShiftLeftLAssign )
+ 		{
+ 			CompileBitwiseOperator(node, lctx, rctx, ctx, op);
+ 			return 0;
+@@ -16861,7 +16884,8 @@
+ 	}
+ 	else if( op == ttBitShiftLeft       || op == ttShiftLeftAssign   ||
+ 		     op == ttBitShiftRight      || op == ttShiftRightLAssign ||
+-			 op == ttBitShiftRightArith || op == ttShiftRightAAssign )
++			 op == ttBitShiftRightArith || op == ttShiftRightAAssign ||
++			 op == ttBitShiftLeftL      || op == ttShiftLeftLAssign )
+ 	{
+ 		// Don't permit object to primitive conversion, since we don't know which integer type is the correct one
+ 		// Also do not permit float/double to be implicitly converted to integer in this case
+@@ -16935,7 +16959,7 @@
+ 			ReleaseTemporaryVariable(lctx->type, &lctx->bc);
+ 			ReleaseTemporaryVariable(rctx->type, &rctx->bc);
+ 
+-			if( op == ttShiftLeftAssign || op == ttShiftRightLAssign || op == ttShiftRightAAssign )
++			if( op == ttShiftLeftAssign || op == ttShiftRightLAssign || op == ttShiftRightAAssign || op == ttShiftLeftLAssign )
+ 			{
+ 				// Compound assignments execute the right hand value first
+ 				MergeExprBytecode(ctx, rctx);
+@@ -16948,24 +16972,25 @@
+ 			}
+ 			ProcessDeferredParams(ctx);
+ 
++			// as-cpp: as UjAPI has it, >> keeps the sign bit (an unsigned's too), >>> fills with zeros (the SDK's are the other way about); <<< is <<
+ 			asEBCInstr instruction = asBC_BSLL;
+ 			if( lctx->type.dataType.GetSizeInMemoryDWords() == 1 )
+ 			{
+-				if( op == ttBitShiftLeft || op == ttShiftLeftAssign )
++				if( op == ttBitShiftLeft || op == ttShiftLeftAssign || op == ttBitShiftLeftL || op == ttShiftLeftLAssign )
+ 					instruction = asBC_BSLL;
+ 				else if( op == ttBitShiftRight || op == ttShiftRightLAssign )
+-					instruction = asBC_BSRL;
+-				else if( op == ttBitShiftRightArith || op == ttShiftRightAAssign )
+ 					instruction = asBC_BSRA;
++				else if( op == ttBitShiftRightArith || op == ttShiftRightAAssign )
++					instruction = asBC_BSRL;
+ 			}
+ 			else
+ 			{
+-				if( op == ttBitShiftLeft || op == ttShiftLeftAssign )
++				if( op == ttBitShiftLeft || op == ttShiftLeftAssign || op == ttBitShiftLeftL || op == ttShiftLeftLAssign )
+ 					instruction = asBC_BSLL64;
+ 				else if( op == ttBitShiftRight || op == ttShiftRightLAssign )
+-					instruction = asBC_BSRL64;
+-				else if( op == ttBitShiftRightArith || op == ttShiftRightAAssign )
+ 					instruction = asBC_BSRA64;
++				else if( op == ttBitShiftRightArith || op == ttShiftRightAAssign )
++					instruction = asBC_BSRL64;
+ 			}
+ 
+ 			// Do the operation
+@@ -16982,24 +17007,24 @@
+ 			if( lctx->type.dataType.GetSizeInMemoryDWords() == 1 )
+ 			{
+ 				asDWORD v = 0;
+-				if( op == ttBitShiftLeft )
++				if( op == ttBitShiftLeft || op == ttBitShiftLeftL )
+ 					v = lctx->type.GetConstantDW() << rctx->type.GetConstantDW();
+ 				else if( op == ttBitShiftRight )
+-					v = lctx->type.GetConstantDW() >> rctx->type.GetConstantDW();
+-				else if( op == ttBitShiftRightArith )
+ 					v = int(lctx->type.GetConstantDW()) >> rctx->type.GetConstantDW();
++				else if( op == ttBitShiftRightArith )
++					v = lctx->type.GetConstantDW() >> rctx->type.GetConstantDW();
+ 
+ 				ctx->type.SetConstantDW(lctx->type.dataType, v);
+ 			}
+ 			else
+ 			{
+ 				asQWORD v = 0;
+-				if( op == ttBitShiftLeft )
++				if( op == ttBitShiftLeft || op == ttBitShiftLeftL )
+ 					v = lctx->type.GetConstantQW() << rctx->type.GetConstantDW();
+ 				else if( op == ttBitShiftRight )
+-					v = lctx->type.GetConstantQW() >> rctx->type.GetConstantDW();
+-				else if( op == ttBitShiftRightArith )
+ 					v = asINT64(lctx->type.GetConstantQW()) >> rctx->type.GetConstantDW();
++				else if( op == ttBitShiftRightArith )
++					v = lctx->type.GetConstantQW() >> rctx->type.GetConstantDW();
+ 
+ 				ctx->type.SetConstantQW(lctx->type.dataType, v);
+ 			}
+--- a/angelscript/source/as_parser.cpp
++++ b/angelscript/source/as_parser.cpp
+@@ -2413,6 +2413,7 @@
+ 		tokenType == ttBitShiftLeft ||
+ 		tokenType == ttBitShiftRight ||
+ 		tokenType == ttBitShiftRightArith ||
++		tokenType == ttBitShiftLeftL ||
+ 		tokenType == ttIs ||
+ 		tokenType == ttNotIs )
+ 		return true;
+@@ -2434,7 +2435,8 @@
+ 		tokenType == ttXorAssign ||
+ 		tokenType == ttShiftLeftAssign ||
+ 		tokenType == ttShiftRightLAssign ||
+-		tokenType == ttShiftRightAAssign )
++		tokenType == ttShiftRightAAssign ||
++		tokenType == ttShiftLeftLAssign )
+ 		return true;
+ 
+ 	return false;
+--- a/angelscript/source/as_tokendef.h
++++ b/angelscript/source/as_tokendef.h
+@@ -88,6 +88,7 @@
+ 	ttShiftLeftAssign,     // <<=
+ 	ttShiftRightLAssign,   // >>=
+ 	ttShiftRightAAssign,   // >>>=
++	ttShiftLeftLAssign,    // <<<=   // as-cpp: UjAPI's
+ 
+ 	ttInc,                 // ++
+ 	ttDec,                 // --
+@@ -113,8 +114,10 @@
+ 	ttBitNot,              // ~
+ 	ttBitXor,              // ^
+ 	ttBitShiftLeft,        // <<
+-	ttBitShiftRight,       // >>     // TODO: In Java this is the arithmetical shift
+-	ttBitShiftRightArith,  // >>>    // TODO: In Java this is the logical shift
++	// as-cpp: as UjAPI has it, >> is the arithmetic shift, >>> the logical one (the names are the SDK's, the other way about)
++	ttBitShiftRight,       // >>
++	ttBitShiftRightArith,  // >>>
++	ttBitShiftLeftL,       // <<<    // as-cpp: UjAPI's
+ 
+ 	// Compare operators
+ 	ttEqual,               // ==
+@@ -224,6 +227,8 @@
+ 	asTokenDef("<="        , ttLessThanOrEqual),
+ 	asTokenDef("<<"        , ttBitShiftLeft),
+ 	asTokenDef("<<="       , ttShiftLeftAssign),
++	asTokenDef("<<<"       , ttBitShiftLeftL),
++	asTokenDef("<<<="      , ttShiftLeftLAssign),
+ 	asTokenDef(">"         , ttGreaterThan),
+ 	asTokenDef(">="        , ttGreaterThanOrEqual),
+ 	asTokenDef(">>"        , ttBitShiftRight),
