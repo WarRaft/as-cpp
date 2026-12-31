@@ -174,3 +174,18 @@ fn types_seen() {
         assert!(t.iter().any(|n| n == name), "{name}: {t:?}");
     }
 }
+
+/// A type put between two of the game's by another file (`jvm.j`): the
+/// game's goes where it's wanted, whichever file is first.
+#[test]
+fn a_type_between_two() {
+    const MORE: &str = "type war3image extends agent\ntype widget extends war3image\nnative GetWar3ImageX takes war3image i returns real\n";
+    for files in [[("common.j", COMMON), ("jvm.j", MORE)], [("jvm.j", MORE), ("common.j", COMMON)]] {
+        let mut e = Engine::new();
+        let (_, problems) = wc3::register(&mut e, &files);
+        assert!(problems.is_empty(), "{problems:?}");
+        let (_, m) = e.build("m", &[("s.as", b"void main() { unit u = nil; war3image i = u; agent a = u; float x = Jass::GetWar3ImageX(u); }".as_slice())], &[], &mut |_, _| None);
+        let m: Vec<_> = m.into_iter().filter(|m| m.kind != Kind::Information).collect();
+        assert!(m.is_empty(), "{m:?}");
+    }
+}

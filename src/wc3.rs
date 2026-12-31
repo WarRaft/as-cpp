@@ -112,6 +112,19 @@ pub fn decl(native: &Native) -> String {
     format!("{ret} {}({})", native.name, params.join(", "))
 }
 
+/// Does the type `t` extend `to`, by what `decls` say?
+fn goes_up(decls: &[Declarations], t: &str, to: &str) -> bool {
+    let mut at = t;
+    for _ in 0..64 {
+        match decls.iter().flat_map(|d| &d.types).find(|(n, _)| n == at) {
+            Some((_, p)) if p == to => return true,
+            Some((_, p)) => at = p,
+            None => return false,
+        }
+    }
+    false
+}
+
 /// The JASS files' (`common.j`, then `UjAPI.j` ...: name, text) types,
 /// natives and globals registered: the natives, by their ids. A name
 /// declared again is left (the first one's); what can't be registered is
@@ -137,8 +150,16 @@ pub fn register(e: &mut Engine, files: &[(&str, &str)]) -> (Vec<Registered>, Vec
     let mut parents: Vec<(String, String)> = Vec::new();
     for d in &decls {
         for (t, p) in &d.types {
-            if t != "handle" && !parents.iter().any(|(n, _)| n == t) {
-                parents.push((t.clone(), p.clone()));
+            if t == "handle" {
+                continue;
+            }
+            // One declared again with a type put between it and its parent
+            // (`widget`: the game's an `agent`, `jvm.j`'s a `war3image`,
+            // itself an `agent`) extends that.
+            match parents.iter().position(|(n, _)| n == t) {
+                None => parents.push((t.clone(), p.clone())),
+                Some(i) if parents[i].1 != *p && goes_up(&decls, p, &parents[i].1) => parents[i].1 = p.clone(),
+                Some(_) => {}
             }
         }
     }
