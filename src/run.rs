@@ -45,6 +45,23 @@ pub trait Host {
     fn string_hash(&mut self, _text: &[u8]) -> i32 {
         0
     }
+    /// `std::sleep`, `TriggerSleepAction(double)`: seconds.
+    fn sleep(&mut self, _script: &Script, _seconds: f64) -> Result<(), Stop> {
+        Err(Stop::Sleep(Value::Nothing))
+    }
+    /// `createThread`, or `createCoRoutine` (`beside`: one of the running
+    /// thread's): the thread, not begun; whether it's taken.
+    fn create(&mut self, _script: &Script, _thread: Thread, _beside: bool) -> bool {
+        false
+    }
+    /// `yield`: whether the thread waits for its turn (else it goes on).
+    fn yields(&mut self) -> bool {
+        false
+    }
+    /// `std::chrono`'s time, nanoseconds: the same for every player.
+    fn time(&mut self) -> i64 {
+        0
+    }
 }
 
 /// How a run of a thread ended.
@@ -275,7 +292,7 @@ impl Script {
         }
     }
 
-    /// The script's state with these threads asleep (`cpp/save.cpp`): globals,
+    /// The script's state with these threads asleep or not begun (`cpp/save.cpp`): globals,
     /// every object reached, the functions given as code (their numbers stay).
     pub fn save(&self, threads: &[&Thread]) -> Result<Vec<u8>, String> {
         let asleep: Vec<*mut ffi::Thread> = threads.iter().filter(|t| t.done.is_none()).map(|t| t.raw).collect();
@@ -327,19 +344,26 @@ impl Script {
         let args = params.iter().enumerate().map(|(i, k)| unsafe { self.arg(g, i as u32, *k) }).collect();
         match host.native(self, id as usize, args) {
             Ok(v) => unsafe { self.give(g, *returns, v) },
-            Err(Stop::Sleep(v)) => unsafe {
-                self.give(g, *returns, v);
-                self.slept.set(true);
-                ffi::asc_suspend();
+            Err(stop) => unsafe {
+                match &stop {
+                    Stop::Sleep(v) => self.give(g, *returns, v.clone()),
+                    _ => ffi::asc_return_default(g),
+                }
+                self.stop(stop);
             },
-            Err(Stop::Abort) => unsafe {
-                ffi::asc_return_default(g);
-                ffi::asc_abort();
-            },
-            Err(Stop::Exception(e)) => unsafe {
-                ffi::asc_return_default(g);
-                ffi::asc_exception(CString::new(e).unwrap_or_default().as_ptr());
-            },
+        }
+    }
+
+    unsafe fn stop(&self, stop: Stop) {
+        unsafe {
+            match stop {
+                Stop::Sleep(_) => {
+                    self.slept.set(true);
+                    ffi::asc_suspend();
+                }
+                Stop::Abort => ffi::asc_abort(),
+                Stop::Exception(e) => ffi::asc_exception(CString::new(e).unwrap_or_default().as_ptr()),
+            }
         }
     }
 
@@ -385,26 +409,55 @@ impl Script {
         let decl = wc3::FUNCTIONS.get(n).copied().or_else(|| wc3::STD.get(n - wc3::FUNCTIONS.len()).map(|(_, d)| *d)).unwrap_or_default();
         let name = decl.split('(').next().unwrap_or_default().rsplit(' ').next().unwrap_or_default();
         let int = |v: i64| unsafe { ffi::asc_return_bits(g, v as u64, if decl.starts_with("int64") { 8 } else { 4 }) };
-        let since = |unit: u128| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| (d.as_nanos() / unit) as i64);
         unsafe {
             match name {
                 "print" => host.print(&String::from_utf8_lossy(&self.string(g, 0))),
                 "FourCC" => int(self.string(g, 0).iter().take(4).fold(0u32, |n, b| n << 8 | *b as u32) as i64),
                 "hash" => int(host.string_hash(&self.string(g, 0)) as i64),
                 "GetCallbackAddress" | "GetBoolexprAddress" => int(ffi::asc_code(self.run, ffi::asc_arg_function(g, 0)) as i64),
-                "get_ns" => int(since(1)),
-                "get_us" => int(since(1000)),
-                "get_ms" => int(since(1_000_000)),
+                // (UjAPI's gives the same as `hash`.)
+                "hash64" => int(host.string_hash(&self.string(g, 0)) as i64),
+                "get_ns" => int(host.time()),
+                "get_us" => int(host.time() / 1000),
+                "get_ms" => int(host.time() / 1_000_000),
+                "sleep" | "sleep_ns" | "sleep_us" | "sleep_ms" | "TriggerSleepAction" => {
+                    let whole = || ffi::asc_arg_bits(g, 0, 4) as u32 as f64;
+                    let seconds = match name {
+                        "sleep_ns" => whole() / 1e9,
+                        "sleep_us" => whole() / 1e6,
+                        "sleep_ms" => whole() / 1e3,
+                        _ if decl.contains("double") => f64::from_bits(ffi::asc_arg_bits(g, 0, 8)),
+                        _ => f32::from_bits(ffi::asc_arg_bits(g, 0, 4) as u32) as f64,
+                    };
+                    if let Err(stop) = host.sleep(self, seconds) {
+                        self.stop(stop);
+                    }
+                }
+                "yield" => {
+                    if host.yields() {
+                        self.stop(Stop::Sleep(Value::Nothing));
+                    }
+                }
+                "createThread" | "createCoRoutine" => {
+                    let raw = ffi::asc_thread_with(self.run, ffi::asc_arg_function(g, 0), ffi::asc_arg_object(g, 1));
+                    if raw.is_null() || !host.create(self, Thread { raw, done: None }, name == "createCoRoutine") {
+                        self.say(decl);
+                    }
+                }
                 "enable_string_caching" => {}
                 // Not here (a command of the system never): said once.
                 _ => {
                     ffi::asc_return_default(g);
-                    let mut said = self.said.borrow_mut();
-                    if !said.iter().any(|s| s == decl) {
-                        said.push(decl.into());
-                    }
+                    self.say(decl);
                 }
             }
+        }
+    }
+
+    fn say(&self, decl: &str) {
+        let mut said = self.said.borrow_mut();
+        if !said.iter().any(|s| s == decl) {
+            said.push(decl.into());
         }
     }
 }

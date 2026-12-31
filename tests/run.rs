@@ -30,6 +30,8 @@ native Run takes code c returns nothing
 struct Game {
     said: Vec<String>,
     code: Vec<i32>,
+    /// Those of `createThread`, `createCoRoutine`.
+    made: Vec<as_cpp::run::Thread>,
 }
 
 impl Host for Game {
@@ -73,6 +75,18 @@ impl Host for Game {
     }
     fn print(&mut self, text: &str) {
         self.said.push(format!("print {text}"));
+    }
+    fn sleep(&mut self, _: &Script, seconds: f64) -> Result<(), Stop> {
+        self.said.push(format!("sleeps {seconds}"));
+        Err(Stop::Sleep(Value::Nothing))
+    }
+    fn create(&mut self, _: &Script, thread: as_cpp::run::Thread, beside: bool) -> bool {
+        self.said.push(format!("made {beside}"));
+        self.made.push(thread);
+        true
+    }
+    fn yields(&mut self) -> bool {
+        true
     }
 }
 
@@ -218,6 +232,8 @@ fn turns(text: &str, at: usize) -> (Vec<String>, usize) {
             }
             begun.append(&mut g.code);
         }
+        // (These begin at a turn of theirs: saved not begun too.)
+        threads.append(&mut g.made);
         if n == at {
             let bytes = s.save(&threads.iter().collect::<Vec<_>>()).unwrap_or_else(|e| panic!("saved at {at}: {e}"));
             let (new, m) = Script::new(&[("common.j", JASS)], &[("war3map.as", text.as_bytes())], &[], &mut |_, _| None);
@@ -370,4 +386,16 @@ fn saved_runs_nothing() {
             d.deleteAll(); @first = null;
         }"#);
     assert!(said.iter().any(|s| s == "gone 6s6") && said.iter().any(|s| s == "gone 9s9c" || s == "gone 9s9"), "{said:?}");
+}
+
+#[test]
+fn saved_threads() {
+    let said = saved(r#"
+        class C { int n = 1; void co(dictionary@ d) { yield(); n += int(d["n"]); Jass::Num(n); } }
+        C c;
+        void co(dictionary@ d) { for (int i = 0; i < 2; i++) { Jass::Say(string(d["name"]) + i); yield(); d["name"] = string(d["name"]) + "+"; } }
+        void thread(dictionary@ d) { createCoRoutine(co, d); createCoRoutine(co, dictionary = {{"name", "own"}}); createCoRoutine(coroutine(c.co), dictionary = {{"n", 5}}); std::sleep_ms(500); Jass::Say("thread " + string(d["name"])); }
+        void other(dictionary@ d) { yield(); Jass::Say("other " + (d is null)); }
+        void main() { createThread(thread, dictionary = {{"name", "a"}}); createThread(other, null); std::sleep(0.5f); Jass::TriggerSleepAction(0.25); Jass::Say("main"); }"#);
+    assert!(said.iter().any(|s| s == "own0") && said.iter().any(|s| s == "sleeps 0.25"), "{said:?}");
 }

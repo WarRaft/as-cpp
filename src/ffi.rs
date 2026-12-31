@@ -50,6 +50,8 @@ unsafe extern "C" {
     pub fn asc_code_name(r: *mut Run, code: c_int) -> *const c_char;
     pub fn asc_find(r: *mut Run, name: *const c_char) -> c_int;
     pub fn asc_thread_new(r: *mut Run, code: c_int) -> *mut Thread;
+    pub fn asc_thread_with(r: *mut Run, f: *mut Function, object: *mut c_void) -> *mut Thread;
+    pub fn asc_arg_object(g: *mut Generic, i: u32) -> *mut c_void;
     pub fn asc_thread_free(t: *mut Thread);
     pub fn asc_thread_run(t: *mut Thread, limit: usize) -> c_int;
     pub fn asc_thread_return(t: *mut Thread) -> u32;

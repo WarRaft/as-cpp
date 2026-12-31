@@ -147,6 +147,18 @@ asc_thread *asc_thread_new(asc_run *r, int code) {
     return t;
 }
 
+// A thread of a function given an object by its handle.
+asc_thread *asc_thread_with(asc_run *r, asIScriptFunction *f, void *object) {
+    if (!f) return nullptr;
+    asc_thread *t = new asc_thread{r, asc_context(r), 0, false};
+    if (!t->ctx || t->ctx->Prepare(f) < 0 || t->ctx->SetArgObject(0, object) < 0) {
+        if (t->ctx) t->ctx->Release();
+        delete t;
+        return nullptr;
+    }
+    return t;
+}
+
 void asc_thread_free(asc_thread *t) {
     if (!t) return;
     if (t->ctx->GetState() == asEXECUTION_SUSPENDED) t->ctx->Abort();
@@ -229,6 +241,7 @@ int asc_globals(asc_run *r, size_t limit, const char **why) {
 // type's id), a string, a function.
 asQWORD asc_arg_bits(asIScriptGeneric *g, unsigned i, int size) { return bits_of(g->GetAddressOfArg(i), (size_t)size); }
 asDWORD asc_arg_handle(asIScriptGeneric *g, unsigned i) { return (asDWORD)bits_of(g->GetArgObject(i), 4); }
+void *asc_arg_object(asIScriptGeneric *g, unsigned i) { return g->GetArgObject(i); }
 const void *asc_arg_string(asIScriptGeneric *g, unsigned i) { return g->GetArgAddress(i); }
 asIScriptFunction *asc_arg_function(asIScriptGeneric *g, unsigned i) { return (asIScriptFunction *)g->GetArgAddress(i); }
 

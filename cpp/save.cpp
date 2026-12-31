@@ -376,6 +376,20 @@ struct Writer {
         asIScriptContext *c = th->ctx;
         size_t number_of = contexts.size();
         contexts.push_back(c);
+        // Not begun: its function and the object it's given, if any.
+        if (c->GetState() == asEXECUTION_PREPARED) {
+            asIScriptFunction *f = c->GetFunction(0);
+            o.n(0);
+            function(o, f);
+            int id = 0;
+            if (f->GetParamCount()) f->GetParam(0, &id);
+            o.n(id ? 1 : 0);
+            if (id) {
+                type(o, id);
+                value(o, c->GetAddressOfArg(0), id);
+            }
+            return;
+        }
         asUINT depth = c->GetCallstackSize();
         if (c->GetState() != asEXECUTION_SUSPENDED || !depth) throw Fail("a thread that isn't asleep");
         o.n(depth);
@@ -778,8 +792,15 @@ struct Loader {
         asIScriptContext *c = asc_context(run);
         asc_thread *th = new asc_thread{run, c, 0, false};
         threads.push_back(th);
-        if (!c || c->StartDeserialization() < 0) throw Fail("a thread not made");
+        if (!c) throw Fail("a thread not made");
         size_t depth = r.count();
+        if (!depth) {
+            asIScriptFunction *f = function(r, false);
+            if (!f || c->Prepare(f) < 0) throw Fail("a thread not begun");
+            if (r.n()) value(r, {c->GetAddressOfArg(0), true}, type(r));
+            return;
+        }
+        if (c->StartDeserialization() < 0) throw Fail("a thread not made");
         asIScriptFunction *outer = nullptr;
         for (size_t n = 0; n < depth; n++) {
             asIScriptFunction *f = function(r, false);
