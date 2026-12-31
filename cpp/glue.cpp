@@ -297,7 +297,11 @@ void asc_return_default(asIScriptGeneric *gen) {
         new (at) std::string();
         return;
     }
-    if (at) std::memset(at, 0, 8);
+    if (!at) return;
+    // A value on the script's stack is of its type's size (a handle's 4
+    // bytes): what's past it is another's.
+    bool on_stack = t && !(tid & asTYPEID_OBJHANDLE) && (t->GetFlags() & asOBJ_VALUE);
+    std::memset(at, 0, on_stack ? t->GetSize() : 8);
 }
 
 }

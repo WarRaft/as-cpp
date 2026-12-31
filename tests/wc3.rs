@@ -189,3 +189,28 @@ fn a_type_between_two() {
         assert!(m.is_empty(), "{m:?}");
     }
 }
+
+/// A native with no host answers zeros of its type's size: a handle is 4
+/// bytes, and what's beside it in the stack stays (8 were written: a
+/// neighbour lost, or past the stack's end, a crash now and then).
+#[test]
+fn a_default_answer_leaves_its_neighbours() {
+    let mut e = Engine::new();
+    let natives = "type timer extends handle\nnative CreateTimer takes nothing returns timer\nnative GetCount takes nothing returns integer\n";
+    assert!(wc3::register(&mut e, &[("common.j", natives)]).1.is_empty());
+    let script = "
+int Beside(int a) {
+    Jass::CreateTimer();
+    return 1 / (a == 7 ? 1 : 0);
+}
+int BesideOwn(int a) {
+    int b = 7;
+    Jass::CreateTimer();
+    return 1 / (a == 7 && b == 7 ? 1 : 0);
+}
+int kept = Beside(7) + BesideOwn(7);
+";
+    let mut none = |_: &str, _: &str| None;
+    let said = e.build("war3map", &[("war3map.as", script.as_bytes())], &[], &mut none).1;
+    assert!(said.iter().all(|m| !matches!(m.kind, Kind::Error)), "{:?}", said.iter().map(|m| &m.text).collect::<Vec<_>>());
+}
