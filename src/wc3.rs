@@ -216,7 +216,9 @@ pub fn register(e: &mut Engine, files: &[(&str, &str)]) -> (Vec<Registered>, Vec
                 Err(err) => problems.push(format!("{}:{}: {err}", files[file].0, n.line)),
             }
         }
-        for g in &d.globals {
+        // (UjAPI has none of common.ai's.)
+        let ai = files[file].0.to_ascii_lowercase().ends_with(".ai");
+        for g in d.globals.iter().filter(|_| !ai) {
             if globals.contains(&g.name) {
                 continue;
             }
