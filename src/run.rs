@@ -413,10 +413,13 @@ impl Script {
             match name {
                 "print" => host.print(&String::from_utf8_lossy(&self.string(g, 0))),
                 "FourCC" => int(self.string(g, 0).iter().take(4).fold(0u32, |n, b| n << 8 | *b as u32) as i64),
-                "hash" => int(host.string_hash(&self.string(g, 0)) as i64),
+                // (UjAPI's: 0 for an empty one; the other the same, unsigned.)
+                "hash" | "hash64" => {
+                    let text = self.string(g, 0);
+                    let v = if text.is_empty() { 0 } else { host.string_hash(&text) };
+                    int(if name == "hash" { v as i64 } else { v as u32 as i64 })
+                }
                 "GetCallbackAddress" | "GetBoolexprAddress" => int(ffi::asc_code(self.run, ffi::asc_arg_function(g, 0)) as i64),
-                // (UjAPI's gives the same as `hash`.)
-                "hash64" => int(host.string_hash(&self.string(g, 0)) as i64),
                 "get_ns" => int(host.time()),
                 "get_us" => int(host.time() / 1000),
                 "get_ms" => int(host.time() / 1_000_000),
