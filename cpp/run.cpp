@@ -213,6 +213,23 @@ int asc_where(asIScriptContext *ctx, unsigned level, const char **function, cons
     *function = f ? f->GetDeclaration(true, true, false) : nullptr;
     return 1;
 }
+// A hash of where the script running now is: its functions and their places,
+// the last call to the first (0: none runs).
+unsigned asc_place() {
+    asIScriptContext *ctx = asGetActiveContext();
+    if (!ctx) return 0;
+    unsigned h = 0x811C9DC5;
+    auto add = [&h](const char *p, size_t n) { while (n--) h = (h ^ (unsigned char)*p++) * 0x01000193; };
+    const char *function, *section;
+    int row, col;
+    for (unsigned level = 0; asc_where(ctx, level, &function, &section, &row, &col); level++) {
+        int at[2] = {row, col};
+        if (function) add(function, std::strlen(function));
+        if (section) add(section, std::strlen(section));
+        add((const char *)at, sizeof at);
+    }
+    return h;
+}
 asIScriptContext *asc_thread_context(asc_thread *t) { return t->ctx; }
 
 const char *asc_exception_text(asc_thread *t, const char **function, const char **section, int *row, int *col) {

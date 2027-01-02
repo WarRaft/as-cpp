@@ -131,7 +131,13 @@ fn text(p: *const c_char) -> String {
     if p.is_null() { String::new() } else { unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned() }
 }
 
-fn place(function: *const c_char, section: *const c_char, row: c_int, col: c_int) -> String {
+/// A hash of where the script running now calls the host: the same in
+/// every game of one script (0: no script runs).
+pub fn place() -> u32 {
+    unsafe { ffi::asc_place() }
+}
+
+fn place_text(function: *const c_char, section: *const c_char, row: c_int, col: c_int) -> String {
     format!("{}:{row}:{col} in {}", text(section), text(function))
 }
 
@@ -274,7 +280,7 @@ impl Script {
             _ => {
                 let (mut f, mut s, mut row, mut col) = (std::ptr::null(), std::ptr::null(), 0, 0);
                 let what = text(unsafe { ffi::asc_exception_text(t.raw, &mut f, &mut s, &mut row, &mut col) });
-                Outcome::Exception(format!("{what} ({})", place(f, s, row, col)))
+                Outcome::Exception(format!("{what} ({})", place_text(f, s, row, col)))
             }
         })
     }
@@ -288,7 +294,7 @@ impl Script {
             if unsafe { ffi::asc_where(ctx, out.len() as u32, &mut f, &mut s, &mut row, &mut col) } == 0 {
                 return out;
             }
-            out.push(place(f, s, row, col));
+            out.push(place_text(f, s, row, col));
         }
     }
 

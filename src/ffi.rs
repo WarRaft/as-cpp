@@ -61,6 +61,7 @@ unsafe extern "C" {
     pub fn asc_abort();
     pub fn asc_exception(text: *const c_char);
     pub fn asc_where(ctx: *mut Context, level: u32, function: *mut *const c_char, section: *mut *const c_char, row: *mut c_int, col: *mut c_int) -> c_int;
+    pub fn asc_place() -> u32;
     pub fn asc_exception_text(t: *mut Thread, function: *mut *const c_char, section: *mut *const c_char, row: *mut c_int, col: *mut c_int) -> *const c_char;
     pub fn asc_arg_bits(g: *mut Generic, i: u32, size: c_int) -> u64;
     pub fn asc_arg_handle(g: *mut Generic, i: u32) -> u32;
